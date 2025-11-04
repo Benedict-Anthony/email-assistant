@@ -1,0 +1,28 @@
+set GOOGLE_APPLICATION_CREDENTIALS=C:\Users\bened\Desktop\LocalGithub\Idar\email-assistant\helpy-proto-1-e684418306a0.json
+set GOOGLE_CLOUD_PROJECT=helpy-proto-1
+set VERTEX_AI_LOCATION=us-central1
+set GEMINI_FAST_MODEL=gemini-1.5-flash
+set GEMINI_REASONING_MODEL=gemini-1.5-pro
+
+
+unset GOOGLE_APPLICATION_CREDENTIALS=C:\Users\bened\Desktop\LocalGithub\Idar\email-assistant\helpy-proto-1-e684418306a0.json
+unset GOOGLE_CLOUD_PROJECT=helpy-proto-1
+unset VERTEX_AI_LOCATION=us-central1
+unset GEMINI_FAST_MODEL=gemini-1.5-flash
+unset GEMINI_REASONING_MODEL=gemini-1.5-pro
+
+set "GOOGLE_APPLICATION_CREDENTIALS=C:\Users\bened\Desktop\LocalGithub\Idar\email-assistant\helpy-proto-1-e684418306a0.json"
+set "GOOGLE_CLOUD_PROJECT=helpy-proto-1"
+set "VERTEX_AI_LOCATION=us-central1"
+set "MONGODB_URL=mongodb://<user>:<pass>@<project-id>.nam5.firestore.goog:443/helpy-database?loadBalanced=true&tls=true&authMechanism=SCRAM-SHA-256&retryWrites=false"
+
+
+
+
+set "MONGODB_URL=mongodb://benedict:UCMfHHODpzywo9RsTkEyDrT-ZXO203TzmX5LfVBlxLxee2tw@91d1badf-02f0-4846-92e0-3e92ab226f68.nam5.firestore.goog:443/helpy-database?loadBalanced=true&tls=true&authMechanism=SCRAM-SHA-256&retryWrites=false"
+set "MONGODB_DB=helpy-database"
+
+{
+"message": "Help me add first name, last name, email phone and address to the google sheet",
+"google_sheets_url":"https://docs.google.com/spreadsheets/d/1G9UIJJlMSU90cKNWVVl6gnnhOapzlZooxlJ0z3X8N-w/edit?usp=sharing"
+}

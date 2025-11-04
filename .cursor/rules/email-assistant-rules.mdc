@@ -1,0 +1,200 @@
+---
+alwaysApply: false
+---
+
+# Cursor AI Agent Rules
+
+**Project:** Email-Based Assistant
+**Version:** 1.1
+**Stack:** FastAPI (backend) + MongoDB (database) + Next.js (frontend)
+
+---
+
+## General Rules
+
+1. **No cloning repositories** — The entire project must be built **from scratch** based on provided documentation (`README.md`, `ARCHITECTURE.md`, `DATABASE_SCHEMA.md`, and `API_REFERENCE.md`).
+2. **Follow documentation strictly.** Every structure, naming convention, and file organization must match the project’s architecture documents.
+3. **Code must be modular and clean.** Follow clear separation of concerns between layers (`models`, `services`, `routes`, `schemas`, etc.).
+4. **Write production-ready code.** Avoid mock data, demo logic, or unused placeholder code.
+5. **Ask before guessing.** If something is unclear in instructions or not defined, request clarification before proceeding.
+
+---
+
+## Backend (FastAPI) Rules
+
+1. Use **FastAPI** for all backend routes and logic.
+2. Use **Motor (async MongoDB driver)** for database interactions.
+3. Define all models using **Pydantic** for schema validation.
+4. Store all app logic inside the `/backend/` directory.
+5. Organize backend structure as follows:
+
+   ```
+   backend/
+   ├── app/
+   │   ├── main.py
+   │   ├── core/
+   │   ├── routes/
+   │   ├── services/
+   │   ├── models/
+   │   ├── schemas/
+   │   ├── email/
+   │   ├── ai/
+   │   └── utils/
+   ```
+
+6. Implement routes under `/api/...` with clear naming (e.g., `/api/conversations`, `/api/actions`).
+7. Return consistent JSON responses with status codes and error handling.
+8. Add descriptive logging for every key event (email received, action executed, etc.).
+9. Include a `.env` configuration for environment variables (`DB_URI`, `EMAIL_API_KEY`, etc.).
+10. Write docstrings for every public function or class explaining its purpose.
+
+---
+
+## Frontend (Next.js) Rules
+
+1. The frontend must be created using **Next.js 15+**.
+2. Use **Tailwind CSS** and **ShadCN/UI** for all styling and UI components.
+3. Use **TypeScript** for all frontend code.
+4. Place the Next.js project in the `/frontend/` directory.
+5. The frontend serves as an **admin dashboard only**, not for end users.
+6. Create the following key pages:
+
+   - `/dashboard` — Overview of system activity
+   - `/conversations` — List and inspect email threads
+   - `/actions` — View and monitor running actions
+   - `/integrations` — Manage API keys (Google Sheets, Airtable, etc.)
+   - `/logs` — View system and error logs
+
+7. Connect to backend APIs via **Axios** or **Fetch**, never hardcode URLs.
+8. Use environment variables for all API endpoints.
+9. Maintain responsive UI — desktop and mobile admin view must be functional.
+10. Use **NextAuth.js** or simple token-based auth for internal access.
+
+---
+
+## Database (MongoDB) Rules
+
+1. Use **MongoDB Atlas** or a local Mongo instance.
+2. Store data in these collections:
+
+   - `conversations`
+   - `messages`
+   - `actions`
+   - `resources`
+   - `logs`
+
+3. Ensure all collections follow schema definitions in `DATABASE_SCHEMA.md`.
+4. Include timestamps (`created_at`, `updated_at`) on all records.
+5. Use indexes on frequently queried fields (`thread_id`, `status`, `user_id`).
+
+---
+
+## Integration Layer Rules
+
+1. Integration modules (Google Sheets, Airtable, etc.) must live in `/backend/app/services/integrations/`.
+2. Follow this interface for all connectors:
+
+   ```python
+   class IntegrationBase:
+       async def fetch(self, resource_id: str): ...
+       async def validate(self, action_payload: dict): ...
+       async def execute(self, action_payload: dict): ...
+   ```
+
+3. Handle all third-party API keys securely using environment variables.
+4. Log every action request and response for auditability.
+5. Use async calls to prevent blocking operations.
+
+---
+
+## AI & Email Logic Rules
+
+1. All AI logic (LLM usage) goes under `/backend/app/ai/`.
+2. LLM tasks include:
+
+   - Intent detection
+   - Clarification prompt generation
+   - Workflow validation assistance
+   - Summarization for confirmations
+
+3. Store all email logic under `/backend/app/email/`.
+4. Parse and send emails using **IMAP/SMTP** or **Gmail API**.
+5. Always maintain conversation threading using `In-Reply-To` and `References` headers.
+6. Persist every email message to the `messages` collection before and after processing.
+
+---
+
+## API & Communication Rules
+
+1. Use RESTful endpoints only.
+2. Prefix all API routes with `/api/`.
+3. Ensure **CORS** is enabled for the frontend domain.
+4. Include request/response schema validation via Pydantic.
+5. Return error responses with clear structure:
+
+   ```json
+   {
+     "status": "error",
+     "message": "Reason for failure",
+     "details": {...}
+   }
+   ```
+
+6. Implement pagination where necessary (e.g., logs, conversations).
+7. Protect internal endpoints with API keys or token authentication.
+
+---
+
+## Quality & Testing Rules
+
+1. Write unit tests for:
+
+   - Email parsing
+   - Action execution
+   - API endpoints
+
+2. Use `pytest` for backend testing.
+3. Use `Playwright` or `Jest` for frontend testing.
+4. Avoid untracked code — every major function should be tested or documented.
+5. Lint code using:
+
+   - **Backend:** `flake8` or `black`
+   - **Frontend:** `eslint` + `prettier`
+
+---
+
+## Documentation Rules
+
+1. Update `README.md` when new components are added.
+2. Keep `ARCHITECTURE.md` and `DATABASE_SCHEMA.md` consistent with the codebase.
+3. Each service or module should have a short header comment describing its function.
+4. Document all environment variables in `.env.example`.
+5. Maintain a `/docs/` folder for reference files and developer notes.
+
+---
+
+## Deployment Rules
+
+1. The app must run in three independent services:
+
+   - FastAPI backend
+   - MongoDB
+   - Next.js frontend
+   <!-- 2. Use Docker Compose for local development. -->
+
+2. Ensure `.env` files are not committed to version control.
+3. Expose FastAPI on port `8000` and Next.js on port `3000`.
+4. Configure proper health check endpoints (`/api/health`).
+
+---
+
+## Behavior Guidelines for Cursor Agent
+
+- **Never overwrite documentation** unless explicitly instructed.
+- **Ask for clarification** before restructuring architecture or models.
+- **Generate complete working code**, not snippets or pseudo-code.
+- **Follow semantic naming conventions** from docs.
+- **Ensure every step is traceable** (log key operations, email events, and AI prompts).
+- **Prioritize correctness and maintainability over speed.**
+
+---

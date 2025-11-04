@@ -1,0 +1,15 @@
+fastapi==0.115.2
+uvicorn[standard]==0.30.6
+motor==3.5.1
+pymongo==4.8.0
+pydantic==2.9.2
+pydantic-settings==2.6.1
+python-dotenv==1.0.1
+python-multipart==0.0.12
+google-cloud-aiplatform==1.66.0
+pandas==2.2.2
+openpyxl==3.1.5
+xlrd==2.0.1
+google-api-python-client==2.155.0
+google-auth==2.36.0
+
