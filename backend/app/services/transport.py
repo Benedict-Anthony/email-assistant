@@ -1,5 +1,8 @@
+"""Transport layer for email and SMS providers."""
+
 from dataclasses import dataclass
-from typing import Optional, Dict, Any
+from typing import Any, Dict, Optional
+
 from app.core.config import settings
 
 
@@ -79,7 +82,3 @@ def get_sms_provider() -> SMSProvider:
     if settings.sms_provider == "sns":
         return SNSSMSProvider()
     return MockSMSProvider()
-
-
-
-

@@ -1,14 +1,12 @@
-from fastapi import (
-    APIRouter,
-    Depends,
-    HTTPException,
-    Body,
-)
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
-from typing import Optional
-from datetime import datetime, timezone
+"""Chat API routes for LLM-powered conversations."""
+
 import uuid
+from datetime import datetime, timezone
+from typing import Optional
+
+from fastapi import APIRouter, Body, Depends, HTTPException
+from pydantic import BaseModel, Field
+
 from app.core.database import get_database
 from app.services.chat_engine import ChatEngine
 

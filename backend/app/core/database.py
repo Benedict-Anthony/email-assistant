@@ -1,12 +1,17 @@
+"""Database connection and utilities."""
+
 from typing import Optional
-from motor.motor_asyncio import AsyncIOMotorClient
+
+from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
+
 from app.core.config import settings
 
 
 mongo_client: Optional[AsyncIOMotorClient] = None
 
 
-async def get_database():
+async def get_database() -> AsyncIOMotorDatabase:
+    """Get MongoDB database instance."""
     global mongo_client
     if mongo_client is None:
         if not settings.mongodb_url:

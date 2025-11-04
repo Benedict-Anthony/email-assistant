@@ -1,3 +1,5 @@
+"""LLM engine using Google Vertex AI Gemini for chat and reasoning."""
+
 import os
 from typing import List, Optional
 

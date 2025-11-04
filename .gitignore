@@ -9,7 +9,21 @@ __pycache__/
 
 # C extensions
 *.so
-helpy-proto-1-e684418306a0.json
+
+# Sensitive credentials and keys
+*.json
+!package*.json
+!tsconfig*.json
+!*.example.json
+helpy-proto-1-*.json
+*-credentials.json
+*-key.json
+*-service-account.json
+
+# Temporary files
+*.txt
+!requirements.txt
+!README.txt
 
 # Distribution / packaging
 .Python
@@ -126,12 +140,16 @@ celerybeat.pid
 
 # Environments
 .env
+.env.local
+.env.*.local
+!.env.example
 .venv
 env/
 venv/
 ENV/
 env.bak/
 venv.bak/
+backend/env/
 
 # Spyder project settings
 .spyderproject

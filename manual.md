@@ -11,7 +11,7 @@
 - Python 3.9+
 - A virtual environment (recommended)
 - Firestore MongoDB API URL
-- Example env file: see `env-example.md`
+- Example env file: see `.env.example`
 
 ## 3) Setup
 
@@ -29,7 +29,7 @@ env\Scripts\activate
 pip install -r requirements.txt
 ```
 
-3. Create a local `.env` (or export env vars) using `env-example.md` as reference. Required for dev:
+3. Create a local `.env` (or export env vars) using `.env.example` as reference. Required for dev:
 
 - `MONGODB_URL` — Firestore Mongo API URL
 - `MONGODB_DB` — Database name (e.g., helpy-database)
@@ -234,7 +234,7 @@ Collections used:
 
 ## 9) Configuration reference
 
-See `specifications/README.MD` and `env-example.md` for complete environment variables. Key variables:
+See `specifications/README.MD` and `.env.example` for complete environment variables. Key variables:
 
 - `MONGODB_URL` (required)
 - `MONGODB_DB` (required)

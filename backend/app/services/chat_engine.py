@@ -1,9 +1,12 @@
+"""Chat engine for processing user messages with LLM and sheet operations."""
+
 import os
-from typing import Optional, Dict, Any
 from datetime import datetime, timezone
+from typing import Any, Dict, Optional
+
+from app.services.code_executor import CodeExecutor
 from app.services.llm_engine import GeminiClient
 from app.services.sheet_processor import SheetProcessor
-from app.services.code_executor import CodeExecutor
 
 
 class ChatEngine:

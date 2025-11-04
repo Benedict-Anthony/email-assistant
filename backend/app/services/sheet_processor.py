@@ -1,7 +1,9 @@
+"""Sheet processor for loading and processing Excel files and Google Sheets."""
+
 import io
 import json
-from typing import Dict, Any, Optional
 import os
+from typing import Any, Dict, Optional
 
 # Lazy imports to avoid startup errors if libraries not installed
 try:

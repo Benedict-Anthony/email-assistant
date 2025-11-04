@@ -1,6 +1,10 @@
+"""Conversation management API routes."""
+
+from typing import List, Optional
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from typing import List, Optional
+
 from app.core.database import get_database
 
 
@@ -56,7 +60,3 @@ async def create_conversation(payload: ConversationCreate, db=Depends(get_databa
     }
     await db.conversations.insert_one(conversation)
     return conversation
-
-
-
-

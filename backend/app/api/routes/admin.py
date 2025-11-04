@@ -1,12 +1,16 @@
-from fastapi import APIRouter, Depends
+"""Admin API routes for system management and testing."""
+
 from datetime import datetime, timezone
-from app.core.database import get_database
+
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
+
+from app.core.database import get_database
 from app.services.transport import (
-    get_email_provider,
-    get_sms_provider,
     EmailMessage,
     SMSMessage,
+    get_email_provider,
+    get_sms_provider,
 )
 
 

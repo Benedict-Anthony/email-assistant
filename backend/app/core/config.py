@@ -1,8 +1,12 @@
+"""Core configuration settings for the application."""
+
 import os
 from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
+    """Application settings loaded from environment variables."""
+
     mongodb_url: str = os.getenv("MONGODB_URL", "")
     database_name: str = os.getenv("MONGODB_DB", "helpy-database")
     app_env: str = os.getenv("APP_ENV", "development")

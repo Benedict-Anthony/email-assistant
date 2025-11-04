@@ -1,13 +1,14 @@
+"""FastAPI application entry point."""
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.core.config import settings
-from app.api.routes.conversations import router as conversations_router
-from app.api.routes.messages import router as messages_router
-from app.api.routes.actions import router as actions_router
-from app.api.routes.admin import router as admin_router
-from app.api.routes.ai import router as ai_router
-from app.api.routes.chat import router as chat_router
+from app.api.routes import actions
+from app.api.routes import admin
+from app.api.routes import ai
+from app.api.routes import chat
+from app.api.routes import conversations
+from app.api.routes import messages
 
 
 app = FastAPI(
@@ -23,14 +24,15 @@ app.add_middleware(
 )
 
 
-app.include_router(conversations_router, prefix="/api/v1", tags=["conversations"])
-app.include_router(messages_router, prefix="/api/v1", tags=["messages"])
-app.include_router(actions_router, prefix="/api/v1", tags=["actions"])
-app.include_router(admin_router, prefix="/api/v1", tags=["admin"])
-app.include_router(ai_router, prefix="/api/v1", tags=["ai"])
-app.include_router(chat_router, prefix="/api/v1", tags=["chat"])
+app.include_router(conversations.router, prefix="/api/v1", tags=["conversations"])
+app.include_router(messages.router, prefix="/api/v1", tags=["messages"])
+app.include_router(actions.router, prefix="/api/v1", tags=["actions"])
+app.include_router(admin.router, prefix="/api/v1", tags=["admin"])
+app.include_router(ai.router, prefix="/api/v1", tags=["ai"])
+app.include_router(chat.router, prefix="/api/v1", tags=["chat"])
 
 
 @app.get("/")
-def root():
+async def root() -> dict:
+    """Root endpoint for health check."""
     return {"status": "ok", "service": "email-assistant", "version": "1.0"}

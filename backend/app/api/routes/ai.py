@@ -1,13 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
-from typing import Optional
-from app.core.database import get_database
-
 """AI endpoints using Vertex AI Gemini.
 
 Routes are defined without importing the Vertex SDK at module load, so that
 FastAPI docs remain available even if the SDK/env isn't configured yet.
 """
+
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+
+from app.core.database import get_database
 
 
 router = APIRouter()

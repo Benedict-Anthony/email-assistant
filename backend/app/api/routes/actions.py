@@ -1,7 +1,11 @@
+"""Action management API routes."""
+
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
-from typing import Optional, Dict, Any, List
-from datetime import datetime, timezone
+
 from app.core.database import get_database
 
 
@@ -55,7 +59,3 @@ async def update_action(
     update["updated_at"] = datetime.now(timezone.utc).isoformat()
     await db.actions.update_one({"_id": action_id}, {"$set": update})
     return {"updated": True}
-
-
-
-
