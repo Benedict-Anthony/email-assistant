@@ -155,48 +155,88 @@ class CodeExecutor:
                         modified_code = "import os\n" + modified_code
 
             # Handle `if __name__ == '__main__':` pattern - execute the code inside the block
-            # When code is executed with exec(), __name__ is not '__main__', so we need to call functions directly
+            # When code is executed with exec(), __name__ is not '__main__', so we need to execute the block directly
             import re
+            import textwrap
 
             # Check for if __name__ == '__main__': pattern
             if "if __name__" in modified_code:
-                # Extract the indented block after if __name__ == '__main__':
-                # Using a more robust pattern that handles Python indentation
-                pattern = r"if\s+__name__\s*==\s*['\"]__main__['\"]\s*:\s*\n((?:    .*(?:\n|$))+)"
-                match = re.search(pattern, modified_code, re.MULTILINE)
+                # More robust pattern to extract the main block
+                # This handles various quote styles and indentation
+                # Pattern matches: if __name__ == '__main__': followed by indented block
+                # Use DOTALL to match across newlines properly
+                pattern = r"if\s+__name__\s*==\s*['\"]__main__['\"]\s*:\s*\n((?:[ \t]+.*(?:\n|$))+)"
+                match = re.search(pattern, modified_code, re.MULTILINE | re.DOTALL)
 
                 if match:
-                    # Get the indented block
+                    # Get the full match to remove it completely
+                    full_match = match.group(0)
                     main_block = match.group(1)
-                    # Dedent the block (remove 4 spaces from each line)
-                    dedented_lines = []
+
+                    # Extract all lines from the main block
+                    main_lines = []
                     for line in main_block.split("\n"):
-                        if line.startswith("    "):
-                            dedented_lines.append(line[4:])
-                        elif line.strip():  # Non-empty line that's not indented
-                            dedented_lines.append(line)
+                        if line.strip():  # Non-empty line
+                            main_lines.append(line)
 
-                    # Find function calls in the main block
-                    function_calls_to_add = re.findall(
-                        r"^(\w+)\s*\(\)", "\n".join(dedented_lines), re.MULTILINE
-                    )
+                    # Find function calls and variable assignments in the main block
+                    function_calls = []
+                    variable_assignments = []
+                    other_lines = []
 
-                    if function_calls_to_add:
-                        # Remove the if __name__ block
+                    for line in main_lines:
+                        cleaned = line.strip()
+                        if not cleaned or cleaned.startswith("#"):
+                            continue
+
+                        # Find function calls like add_mock_data(SPREADSHEET_ID, SHEET_NAME)
+                        # This pattern matches function calls with or without parameters
+                        func_match = re.search(r"(\w+)\s*\([^)]*\)", cleaned)
+                        if func_match:
+                            function_calls.append(cleaned)
+                        # Find variable assignments like SPREADSHEET_ID = '...'
+                        elif re.search(r"^([A-Z_][A-Z0-9_]*)\s*=\s*", cleaned):
+                            variable_assignments.append(cleaned)
+                        else:
+                            # Other executable lines
+                            other_lines.append(cleaned)
+
+                    # Remove the ENTIRE if __name__ block (including the if statement and all indented content)
+                    # Use the full match to ensure complete removal
+                    # Escape special regex characters in the full_match for safe replacement
+                    escaped_match = re.escape(full_match)
+                    modified_code = re.sub(escaped_match, "", modified_code, count=1)
+
+                    # Also check if there are any function calls from the main block that might be left in the code
+                    # and remove them to avoid duplicates (in case the regex didn't catch everything)
+                    for func_call in function_calls:
+                        # Remove any standalone function calls that match (to avoid duplicates)
+                        # Only remove if it's a standalone line (not part of another statement)
+                        pattern = rf"^\s*{re.escape(func_call)}\s*$"
                         modified_code = re.sub(
-                            r"if\s+__name__\s*==\s*['\"]__main__['\"]\s*:\s*\n(?:    .*(?:\n|$))+",
-                            "",
-                            modified_code,
-                            flags=re.MULTILINE,
+                            pattern, "", modified_code, flags=re.MULTILINE
                         )
-                        # Add direct function calls at the end
-                        modified_code += (
-                            "\n\n# Execute main functions (auto-generated)\n"
-                        )
-                        for func_name in set(
-                            function_calls_to_add
-                        ):  # Use set to remove duplicates
-                            modified_code += f"{func_name}()\n"
+
+                    # Add the main block code directly (without the if statement)
+                    if main_lines:
+                        modified_code += "\n\n# Execute main block (auto-generated from if __name__ == '__main__')\n"
+                        # First, add variable assignments (these need to be executed first)
+                        # These MUST be defined before function calls
+                        for var_line in variable_assignments:
+                            modified_code += var_line + "\n"
+
+                        # Then add other executable lines
+                        for other_line in other_lines:
+                            modified_code += other_line + "\n"
+
+                        # Finally add function calls (these execute the actual work)
+                        # These MUST come after variable assignments
+                        for func_line in function_calls:
+                            modified_code += func_line + "\n"
+
+                        # Verify we have the right order
+                        if variable_assignments and function_calls:
+                            modified_code += "\n# Note: Variables defined above, function called above\n"
 
             # Capture stdout/stderr
             stdout_capture = io.StringIO()
@@ -236,12 +276,34 @@ class CodeExecutor:
             if sheet_data:
                 exec_globals["sheet_data"] = sheet_data
 
+            # Ensure GOOGLE_APPLICATION_CREDENTIALS is available in the execution context
+            # This is critical for Google Sheets API operations
+            import os
+
+            # Make os.getenv available in the execution context
+            exec_globals["os"] = os
+
+            # Also set GOOGLE_APPLICATION_CREDENTIALS if it exists
+            if "GOOGLE_APPLICATION_CREDENTIALS" in os.environ:
+                exec_globals["GOOGLE_APPLICATION_CREDENTIALS"] = os.environ[
+                    "GOOGLE_APPLICATION_CREDENTIALS"
+                ]
+
             with redirect_stdout(stdout_capture), redirect_stderr(stderr_capture):
+                execution_exception = None
                 try:
-                    exec(
-                        compile(ast.parse(modified_code), "<string>", "exec"),
-                        exec_globals,
-                    )
+                    # Execute the code
+                    code_obj = compile(ast.parse(modified_code), "<string>", "exec")
+                    exec(code_obj, exec_globals)
+                    # Force flush any buffered output
+                    import sys
+
+                    sys.stdout.flush()
+                    sys.stderr.flush()
+
+                    # Also check if there are any uncaught exceptions in the execution context
+                    if "_execution_error" in exec_globals:
+                        raise Exception(exec_globals["_execution_error"])
                 except SyntaxError as e:
                     # If there's a syntax error, it might be due to our modifications
                     # Return detailed error
@@ -258,20 +320,91 @@ class CodeExecutor:
                     # Capture the exception but continue to get stdout/stderr
                     import traceback
 
+                    execution_exception = e
                     error_output = (
                         stderr_capture.getvalue()
                         + f"\nException: {str(e)}\n{traceback.format_exc()}"
                     )
+                    # Store the error for later processing
+                    exec_globals["_execution_error"] = error_output
 
             output = stdout_capture.getvalue()
             error_output = stderr_capture.getvalue()
 
+            # Check if there was an execution error stored
+            execution_error = exec_globals.get("_execution_error")
+            if execution_error:
+                error_output = execution_error
+
+            # Determine if execution was actually successful
+            # If there's stderr output, it might indicate a problem
+            has_errors = bool(error_output and error_output.strip())
+
+            # Check if any exceptions were raised during execution
+            execution_successful = not has_errors and execution_exception is None
+
+            # If execution succeeded but there's no output, investigate
+            # This might indicate the code executed but didn't produce output
+            if execution_successful and not output and not error_output:
+                # Check if the code actually did something by looking for function definitions
+                # If there are functions but no output, they might not have been called
+                has_functions = "def " in modified_code
+                has_function_calls = bool(re.search(r"\w+\s*\([^)]*\)", modified_code))
+
+                if has_functions and has_function_calls:
+                    # There are functions and function calls but no output
+                    # This suggests the function might have been called but produced no output
+                    # or there was a silent error (e.g., early return, exception caught inside function)
+                    # We'll mark it as an error since we can't verify it worked
+                    error_output = (
+                        "Warning: Code executed but no output was captured. "
+                        "This could mean:\n"
+                        "- The function ran but produced no output\n"
+                        "- An error occurred inside the function that was caught\n"
+                        "- The function returned early without executing\n"
+                        "Please check your Google Sheet to verify if changes were applied."
+                    )
+                    has_errors = True
+                    execution_successful = False
+                elif has_functions and not has_function_calls:
+                    # Functions defined but not called
+                    error_output = "Error: Functions were defined but not called. The code may not have executed the main block correctly."
+                    has_errors = True
+                    execution_successful = False
+
             return {
-                "success": True,
-                "output": output,
-                "error": error_output if error_output else None,
+                "success": execution_successful,
+                "output": output.strip() if output and output.strip() else None,
+                "error": (
+                    error_output.strip()
+                    if has_errors and error_output.strip()
+                    else None
+                ),
                 "result": exec_globals.get("result"),
+                "warnings": (
+                    error_output.strip()
+                    if error_output and not has_errors and error_output.strip()
+                    else None
+                ),
+                "executed_code_preview": (
+                    modified_code[-500:] if len(modified_code) > 500 else modified_code
+                ),  # Last 500 chars for debugging
             }
 
+        except SyntaxError as e:
+            return {
+                "success": False,
+                "error": f"Syntax error in code: {str(e)}",
+                "type": "SyntaxError",
+                "line": getattr(e, "lineno", None),
+                "details": f"Invalid Python syntax at line {getattr(e, 'lineno', 'unknown')}",
+            }
         except Exception as e:
-            return {"success": False, "error": str(e), "type": type(e).__name__}
+            import traceback
+
+            return {
+                "success": False,
+                "error": f"Execution error: {str(e)}",
+                "type": type(e).__name__,
+                "details": traceback.format_exc(),
+            }

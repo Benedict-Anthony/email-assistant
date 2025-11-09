@@ -15,6 +15,9 @@ async def get_database() -> AsyncIOMotorDatabase:
     global mongo_client
     if mongo_client is None:
         if not settings.mongodb_url:
-            raise RuntimeError("MONGODB_URL is not configured")
+            raise RuntimeError(
+                "MONGODB_URL is not configured. "
+                "Please set it in your environment variables or .env file."
+            )
         mongo_client = AsyncIOMotorClient(settings.mongodb_url)
     return mongo_client[settings.database_name]

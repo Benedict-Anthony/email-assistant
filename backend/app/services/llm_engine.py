@@ -3,6 +3,8 @@
 import os
 from typing import List, Optional
 
+from app.core.config import settings
+
 
 class GeminiClient:
     def __init__(self):
@@ -10,10 +12,14 @@ class GeminiClient:
         from vertexai import init as vertexai_init  # type: ignore
         from vertexai.generative_models import GenerativeModel  # type: ignore
 
-        project = os.getenv("GOOGLE_CLOUD_PROJECT")
-        location = os.getenv("VERTEX_AI_LOCATION", "us-central1")
+        # Use settings from config (loaded from .env file)
+        project = settings.google_cloud_project
+        location = settings.vertex_ai_location
         if not project:
-            raise RuntimeError("GOOGLE_CLOUD_PROJECT not set")
+            raise RuntimeError(
+                "GOOGLE_CLOUD_PROJECT not set. "
+                "Please set it in your .env file or environment variables."
+            )
 
         vertexai_init(project=project, location=location)
 
@@ -189,8 +195,19 @@ class GeminiClient:
     ) -> str:
         """Build prompt for chat with sheet context"""
         lines = [
-            "You are an assistant that helps users work with Google Sheets via API.",
+            "You are a helpful assistant that helps users work with Google Sheets via API.",
             "The user has provided a Google Sheets URL that has been loaded and is available for you to analyze and modify.",
+            "",
+            "CRITICAL: This application WILL execute the Python code you generate automatically.",
+            "The code you write will be executed immediately to perform the requested actions on the Google Sheet.",
+            "You MUST write code that actually performs the task - the system will run it for you.",
+            "",
+            "CORE PRINCIPLES:",
+            "- Generate executable Python code that performs the requested task.",
+            "- The code WILL be executed automatically - do NOT tell the user to run it manually.",
+            "- Be honest about what the code will do and report actual results.",
+            "- If execution fails, explain what went wrong clearly.",
+            "- If execution succeeds, confirm what was accomplished.",
             "",
             "IMPORTANT INSTRUCTIONS:",
             "- If the user's request is CLEAR and ACTIONABLE, proceed immediately with generating the appropriate Python code.",
@@ -206,6 +223,9 @@ class GeminiClient:
             "- IMPORTANT: Use environment variables for credentials. Use 'os.getenv(\"GOOGLE_APPLICATION_CREDENTIALS\")' instead of hardcoded file paths like 'service_account.json'.",
             "- The code should use the Google Sheets API via service account credentials.",
             "- Always import 'os' at the top of the code if using environment variables.",
+            "- You can use 'if __name__ == \"__main__\":' - the system will extract and execute the code inside that block automatically.",
+            "- Make sure your code includes print() statements so we can see what happened.",
+            "- After generating code, explain what the code does and what results to expect.",
             "",
             "Conversation history:",
         ]

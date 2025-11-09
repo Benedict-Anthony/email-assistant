@@ -1,271 +1,362 @@
-# Email Assistant — Manual
+# Email Assistant — AI-Powered Google Sheets Helper
 
-## 1) What this app does
+An intelligent assistant application that helps users interact with Google Sheets through natural language conversations. The application uses AI to understand user requests, generates Python code to manipulate Google Sheets, and executes the code automatically to complete tasks.
 
-- Receives messages (simulating inbound email) and groups them by conversation (thread).
-- Lets you view messages in a conversation and post a context-aware reply for testing.
-- Provides admin endpoints to dry-run SendGrid email and AWS SNS SMS sending without real credentials.
+## 🚀 Features
 
-## 2) Prerequisites
+- **💬 Natural Language Chat Interface**: Interact with Google Sheets using plain English
+- **🤖 AI-Powered Code Generation**: Uses Google Vertex AI Gemini to generate Python code for sheet operations
+- **📊 Google Sheets Integration**: Direct integration with Google Sheets API for reading and modifying spreadsheets
+- **⚡ Automatic Code Execution**: Generated code is automatically executed to complete user requests
+- **📱 Fully Responsive Design**: Beautiful, modern UI that works seamlessly on mobile, tablet, and desktop
+- **🎨 Modern UI**: Built with React 19, TypeScript, Tailwind CSS v4.1, and daisyUI
+- **✅ Honest Feedback**: Provides transparent feedback about task success or failure
+- **🔄 Conversation Management**: Track and manage multiple conversations with full history
+
+## 🏗️ Architecture
+
+### Backend (FastAPI)
+
+- **Framework**: FastAPI with Python 3.9+
+- **Database**: MongoDB (Firestore MongoDB API)
+- **AI Engine**: Google Vertex AI Gemini
+- **Code Execution**: Safe Python code execution with Google Sheets API integration
+- **API**: RESTful API with comprehensive endpoints
+
+### Frontend (React)
+
+- **Framework**: React 19 with TypeScript
+- **Styling**: Tailwind CSS v4.1 with daisyUI components
+- **Icons**: lucide-react
+- **Build Tool**: Vite 6.0
+- **State Management**: React Hooks
+
+## 📋 Prerequisites
+
+### Backend
 
 - Python 3.9+
-- A virtual environment (recommended)
-- Firestore MongoDB API URL
-- Example env file: see `.env.example`
+- Virtual environment (recommended)
+- MongoDB connection (Firestore MongoDB API)
+- Google Cloud Project with Vertex AI enabled
+- Google Service Account credentials with Sheets API access
 
-## 3) Setup
+### Frontend
 
-1. Create and activate a venv:
+- Node.js 18+ and npm
 
-```
+## 🛠️ Setup
+
+### Backend Setup
+
+1. **Create and activate a virtual environment:**
+
+```bash
 cd backend
 python -m venv env
+
+# Windows
 env\Scripts\activate
+
+# Linux/Mac
+source env/bin/activate
 ```
 
-2. Install dependencies:
+2. **Install dependencies:**
 
-```
+```bash
 pip install -r requirements.txt
 ```
 
-3. Create a local `.env` (or export env vars) using `.env.example` as reference. Required for dev:
+3. **Configure environment variables:**
 
-- `MONGODB_URL` — Firestore Mongo API URL
-- `MONGODB_DB` — Database name (e.g., helpy-database)
-- Optional: `GOOGLE_APPLICATION_CREDENTIALS` path if you will later use Google SDKs
-- Optional: `EMAIL_PROVIDER`, `SMS_PROVIDER`, `SENDGRID_API_KEY`, `AWS_*` for transport tests
+Create a `.env` file in the `backend/` directory (or root directory) with the following variables:
 
-Note: The app does not auto-load a `.env`. Set OS environment variables in the shell you use to launch uvicorn, or use a dotenv runner.
+```env
+# Required - Database
+MONGODB_URL=mongodb://user:pass@...firestore.goog:443/helpy-database?loadBalanced=true&tls=true&authMechanism=SCRAM-SHA-256&retryWrites=false
+MONGODB_DB=helpy-database
 
-### Environment setup examples (pick your shell)
+# Required - Google Cloud / Vertex AI
+GOOGLE_CLOUD_PROJECT=your-project-id
+VERTEX_AI_LOCATION=us-central1
 
-- PowerShell:
-
-```
-$env:GOOGLE_APPLICATION_CREDENTIALS="C:\\Users\\you\\path\\to\\key.json"
-$env:GOOGLE_CLOUD_PROJECT="your-project-id"
-$env:VERTEX_AI_LOCATION="us-central1"
-$env:MONGODB_URL="mongodb://user:pass@...firestore.goog:443/helpy-database?loadBalanced=true&tls=true&authMechanism=SCRAM-SHA-256&retryWrites=false"
-$env:MONGODB_DB="helpy-database"
+# Required - Google Service Account (set as environment variable)
+GOOGLE_APPLICATION_CREDENTIALS=C:\path\to\your\service-account-key.json
 ```
 
-- Command Prompt:
+**Note**: The following variables are loaded from `.env`:
 
-```
-set "GOOGLE_APPLICATION_CREDENTIALS=C:\\Users\\you\\path\\to\\key.json"
-set "GOOGLE_CLOUD_PROJECT=your-project-id"
-set "VERTEX_AI_LOCATION=us-central1"
-set "MONGODB_URL=mongodb://user:pass@...firestore.goog:443/helpy-database?loadBalanced=true&tls=true&authMechanism=SCRAM-SHA-256&retryWrites=false"
-set "MONGODB_DB=helpy-database"
-```
+- `MONGODB_URL`
+- `MONGODB_DB`
+- `GOOGLE_CLOUD_PROJECT`
+- `VERTEX_AI_LOCATION`
 
-- Git Bash:
+The `GOOGLE_APPLICATION_CREDENTIALS` should be set as an environment variable in your shell.
 
-```
-export GOOGLE_APPLICATION_CREDENTIALS="/c/Users/you/path/to/key.json"
-export GOOGLE_CLOUD_PROJECT="your-project-id"
-export VERTEX_AI_LOCATION="us-central1"
-export MONGODB_URL="mongodb://user:pass@...firestore.goog:443/helpy-database?loadBalanced=true&tls=true&authMechanism=SCRAM-SHA-256&retryWrites=false"
-export MONGODB_DB="helpy-database"
+### Frontend Setup
+
+1. **Navigate to frontend directory:**
+
+```bash
+cd frontend
 ```
 
-## 4) Run the API
+2. **Install dependencies:**
 
+```bash
+npm install
 ```
+
+3. **Configure API proxy:**
+
+The frontend is configured to proxy API requests to `http://localhost:8000` (backend). This is set in `vite.config.ts`.
+
+## 🚀 Running the Application
+
+### Start Backend
+
+```bash
+cd backend
 uvicorn app.main:app --reload --port 8000
 ```
 
-Server: `http://localhost:8000`
+The API will be available at `http://localhost:8000`
 
-## 5) Core API (Base: /api/v1)
+API Documentation (Swagger UI): `http://localhost:8000/docs`
 
-- Conversations
-  - `GET /api/v1/conversations` — list
-  - `GET /api/v1/conversations/{id}` — detail
-  - `GET /api/v1/conversations/{id}/messages` — list messages in a thread
-- Messages (simulate inbound email)
-  - `POST /api/v1/messages/inbound`
-    - Example body:
+### Start Frontend
+
+```bash
+cd frontend
+npm run dev
+```
+
+The frontend will be available at `http://localhost:3000`
+
+## 📁 Project Structure
+
+```
+email-assistant/
+├── backend/
+│   ├── app/
+│   │   ├── api/
+│   │   │   └── routes/          # API route handlers
+│   │   │       ├── chat.py      # Chat endpoints
+│   │   │       ├── conversations.py
+│   │   │       ├── messages.py
+│   │   │       ├── actions.py
+│   │   │       ├── admin.py
+│   │   │       └── ai.py
+│   │   ├── core/
+│   │   │   ├── config.py        # Configuration & settings
+│   │   │   └── database.py      # Database connection
+│   │   ├── services/
+│   │   │   ├── chat_engine.py   # Chat orchestration
+│   │   │   ├── llm_engine.py     # Vertex AI integration
+│   │   │   ├── code_executor.py # Code execution
+│   │   │   ├── sheet_processor.py # Google Sheets API
+│   │   │   └── transport.py     # Email/SMS transport
+│   │   └── main.py              # FastAPI app entry point
+│   ├── requirements.txt
+│   └── .env                      # Environment variables
+│
+├── frontend/
+│   ├── src/
+│   │   ├── components/          # React components
+│   │   │   ├── ChatInterface.tsx
+│   │   │   ├── ConversationList.tsx
+│   │   │   ├── MessageBubble.tsx
+│   │   │   └── CodePreview.tsx
+│   │   ├── services/
+│   │   │   └── api.ts           # API client
+│   │   ├── App.tsx              # Main app component
+│   │   ├── main.tsx             # Entry point
+│   │   └── index.css            # Global styles
+│   ├── package.json
+│   ├── vite.config.ts
+│   ├── tailwind.config.ts
+│   └── tsconfig.json
+│
+├── specifications/               # Architecture & API docs
+├── README.MD                    # This file
+└── PROJECT_STATUS.md            # Project status tracking
+```
+
+## 🔌 API Endpoints
+
+### Chat Endpoints
+
+- **`POST /api/v1/chat/start`** - Start a new chat conversation
+
+  - Returns: `{ "conversation_id": "chat_..." }`
+
+- **`POST /api/v1/chat/{conversation_id}`** - Send a message
+
+  - Body:
     ```json
     {
-      "message_id": "m1",
-      "thread_id": "thread_abc",
-      "sender": "user@example.com",
-      "to": ["bot@assistant.com"],
-      "subject": "Set A1=100",
-      "body_text": "Please update A1 to 100",
-      "attachments": []
+      "message": "Add columns: first name, last name, email",
+      "google_sheets_url": "https://docs.google.com/spreadsheets/d/..."
     }
     ```
-- Context reply (testing)
+  - Returns: Chat response with code preview and execution results
 
-  - `POST /api/v1/conversations/{id}/reply`
-    - Example body:
-    ```json
-    { "body_text": "Acknowledged, working on it." }
-    ```
+- **`GET /api/v1/chat/list`** - List all conversations
 
-- Chat (Google Sheets + LLM)
-  - `POST /api/v1/chat/start` — Start a new chat conversation
-    - Returns: `{ "conversation_id": "chat_7b813d3346d5" }`
-  - `POST /api/v1/chat/{conversation_id}` — Send message with optional Google Sheets URL
-    - Content-Type: `application/json`
-    - Body:
-    ```json
-    {
-      "message": "What columns are in this sheet?",
-      "google_sheets_url": "https://docs.google.com/spreadsheets/d/1abc123/edit"
-    }
-    ```
-    - **How to use in Swagger UI:**
-      1. Click "Try it out" on the `/api/v1/chat/{conversation_id}` endpoint
-      2. Enter your `conversation_id` (from `/chat/start`)
-      3. In the Request body, enter your JSON:
-         ```json
-         {
-           "message": "Hello, how can you help me to edit an excel sheet?",
-           "google_sheets_url": null
-         }
-         ```
-      4. Or with a Google Sheets URL:
-         ```json
-         {
-           "message": "What columns are in this sheet?",
-           "google_sheets_url": "https://docs.google.com/spreadsheets/d/1abc123/edit"
-         }
-         ```
-      5. Click "Execute"
-    - **cURL example:**
-    ```bash
-    curl -X POST "http://localhost:8000/api/v1/chat/chat_7b813d3346d5" \
-      -H "Content-Type: application/json" \
-      -d '{
-        "message": "What columns are in this sheet?",
-        "google_sheets_url": "https://docs.google.com/spreadsheets/d/1abc123/edit"
-      }'
-    ```
-  - `GET /api/v1/chat/list` — List all chat conversations
-  - `GET /api/v1/chat/{conversation_id}/history` — Get full chat history
-- AI (Vertex AI Gemini)
-  - `POST /api/v1/ai/intent`
-    - Body: `{ "conversation_id": "thread_abc" }`
-  - `POST /api/v1/ai/summarize`
-    - Body: `{ "conversation_id": "thread_abc" }`
+- **`GET /api/v1/chat/{conversation_id}/history`** - Get conversation history
 
-## 6) Admin test endpoints (dry-run)
+### Other Endpoints
 
-- Email dry-run
-  - `POST /api/v1/admin/test-email`
-  - Body:
-  ```json
-  {
-    "to": "you@example.com",
-    "subject": "Test",
-    "body_text": "Hello",
-    "dry_run": true
-  }
-  ```
-- SMS dry-run
-  - `POST /api/v1/admin/test-sms`
-  - Body:
-  ```json
-  {
-    "to": "+15551234567",
-    "body_text": "Hello",
-    "dry_run": true
-  }
-  ```
-- Health/summary
-  - `GET /api/v1/admin/heartbeat`
-  - `GET /api/v1/admin/summary`
+- **Conversations**: `/api/v1/conversations`
+- **Messages**: `/api/v1/messages`
+- **Actions**: `/api/v1/actions`
+- **Admin**: `/api/v1/admin`
+- **AI**: `/api/v1/ai`
 
-Note: These admin endpoints are for development/testing. When real provider credentials are ready, the same transport layer can be switched from dry-run to actual sends via environment variables.
+See `specifications/API_REFERENCE.md` for complete API documentation.
 
-## 7) Data model (Firestore Mongo API)
+## 💡 Usage Examples
 
-Collections used:
+### Using the Web Interface
 
-- `conversations` — metadata & participants
-- `messages` — inbound/outbound items with timestamps
-- `actions` — workflow items (validate/execute/confirm)
-- `logs` — audit trail
+1. **Start the application** (backend and frontend)
+2. **Open** `http://localhost:3000` in your browser
+3. **Click "New Chat"** to start a conversation
+4. **Optionally provide a Google Sheets URL** in the input field
+5. **Type your request** in natural language, e.g.:
+   - "What columns are in this sheet?"
+   - "Add columns: first name, last name, email, phone"
+   - "Add 5 rows of mock data"
+   - "Update cell A1 to 100"
+6. **View the response** - The AI will generate code and execute it automatically
 
-## 8) Typical testing flow
+### Using the API Directly
 
-**Chat with Google Sheets:**
+```bash
+# Start a conversation
+curl -X POST "http://localhost:8000/api/v1/chat/start"
 
-1. Start a new chat:
-   - POST `/api/v1/chat/start` to get a `conversation_id`
-2. Send a message with optional Google Sheets URL:
-   - POST `/api/v1/chat/{conversation_id}` with JSON:
-     ```json
-     {
-       "message": "What columns are in this sheet?",
-       "google_sheets_url": "https://docs.google.com/spreadsheets/d/1abc123/edit"
-     }
-     ```
-   - Or without Google Sheets URL:
-     ```json
-     {
-       "message": "Hello, how can you help me?",
-       "google_sheets_url": null
-     }
-     ```
-3. Continue the conversation:
-   - POST `/api/v1/chat/{conversation_id}` again with follow-up questions
-4. View chat history:
-   - GET `/api/v1/chat/{conversation_id}/history` to see all messages
-5. List all chats:
-   - GET `/api/v1/chat/list` to see all conversations
+# Send a message
+curl -X POST "http://localhost:8000/api/v1/chat/chat_abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "message": "What columns are in this sheet?",
+    "google_sheets_url": "https://docs.google.com/spreadsheets/d/..."
+  }'
+```
 
-**Email simulation:**
+## 🔐 Environment Variables
 
-1. Create thread messages:
-   - POST `/api/v1/messages/inbound` with the same `thread_id` multiple times.
-2. Read the thread:
-   - GET `/api/v1/conversations/{thread_id}/messages`
-3. Reply with context:
-   - POST `/api/v1/conversations/{thread_id}/reply`
-4. Try transport dry-runs:
-   - POST `/api/v1/admin/test-email` and `/api/v1/admin/test-sms`
-5. Use AI endpoints:
-   - POST `/api/v1/ai/intent` and `/api/v1/ai/summarize`
+### Required Variables
 
-## 9) Configuration reference
+| Variable                         | Description                  | Example                                         |
+| -------------------------------- | ---------------------------- | ----------------------------------------------- |
+| `MONGODB_URL`                    | MongoDB connection string    | `mongodb://user:pass@...firestore.goog:443/...` |
+| `MONGODB_DB`                     | Database name                | `helpy-database`                                |
+| `GOOGLE_CLOUD_PROJECT`           | Google Cloud project ID      | `my-project-id`                                 |
+| `VERTEX_AI_LOCATION`             | Vertex AI region             | `us-central1`                                   |
+| `GOOGLE_APPLICATION_CREDENTIALS` | Path to service account JSON | `C:\path\to\key.json`                           |
 
-See `specifications/README.MD` and `.env.example` for complete environment variables. Key variables:
+### Setting Environment Variables
 
-- `MONGODB_URL` (required)
-- `MONGODB_DB` (required)
-- `EMAIL_PROVIDER` (sendgrid|ses|mock)
-- `SMS_PROVIDER` (sns|mock)
-- `SENDGRID_API_KEY`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (when moving beyond dry-run)
-- `GOOGLE_APPLICATION_CREDENTIALS` (for future Google SDK usage)
+**PowerShell:**
 
-## 10) Troubleshooting
+```powershell
+$env:GOOGLE_APPLICATION_CREDENTIALS="C:\path\to\key.json"
+$env:GOOGLE_CLOUD_PROJECT="your-project-id"
+$env:VERTEX_AI_LOCATION="us-central1"
+```
 
-- Pydantic error about `BaseSettings`:
-  - Ensure `pydantic-settings` is installed and imported in `app/core/config.py`.
-- PyMongo/Motor import error (`_QUERY_OPTIONS`):
-  - Use the pinned versions in `backend/requirements.txt`.
-- Python 3.9 typing error (`type | None`):
-  - The code uses `Optional[...]` to support 3.9.
-- Connection issues:
-  - Verify `MONGODB_URL` points to the Firestore Mongo API URL and the DB is reachable over TLS.
+**Command Prompt:**
 
-## 12) Removing local env and unsetting variables (cleanup)
+```cmd
+set "GOOGLE_APPLICATION_CREDENTIALS=C:\path\to\key.json"
+set "GOOGLE_CLOUD_PROJECT=your-project-id"
+set "VERTEX_AI_LOCATION=us-central1"
+```
 
-- Delete any local env files (if created):
-  - PowerShell/CMD: `del .env .env.local 2> NUL`
-  - Git Bash: `rm -f .env .env.local`
-- Unset variables in current session:
-  - PowerShell: `Remove-Item Env:\GOOGLE_APPLICATION_CREDENTIALS` (repeat for others)
-  - CMD: `set GOOGLE_APPLICATION_CREDENTIALS=` (repeat for others)
-  - Git Bash: `unset GOOGLE_APPLICATION_CREDENTIALS` (repeat for others)
+**Git Bash / Linux / Mac:**
 
-## 11) Production notes
+```bash
+export GOOGLE_APPLICATION_CREDENTIALS="/path/to/key.json"
+export GOOGLE_CLOUD_PROJECT="your-project-id"
+export VERTEX_AI_LOCATION="us-central1"
+```
 
-- Use a secret manager (or runtime identity on GCP) instead of storing JSON keys in the image.
-- Set providers & credentials via environment variables.
-- Lock down admin endpoints behind authentication for non-dev environments.
+## 🎨 Frontend Features
+
+- **Responsive Design**: Fully responsive layout that adapts to all screen sizes
+- **Mobile Support**: Slide-out sidebar drawer for mobile devices
+- **Modern UI**: Beautiful gradient backgrounds, smooth animations, and intuitive interactions
+- **Real-time Updates**: Instant message updates and conversation synchronization
+- **Code Preview**: Syntax-highlighted code preview for generated Python code
+- **Error Handling**: Clear error messages and helpful feedback
+
+## 🔧 Development
+
+### Backend Development
+
+```bash
+cd backend
+uvicorn app.main:app --reload --port 8000
+```
+
+### Frontend Development
+
+```bash
+cd frontend
+npm run dev
+```
+
+### Building for Production
+
+**Frontend:**
+
+```bash
+cd frontend
+npm run build
+```
+
+The production build will be in `frontend/dist/`
+
+## 🐛 Troubleshooting
+
+### Backend Issues
+
+- **Pydantic `BaseSettings` error**: Ensure `pydantic-settings` is installed
+- **MongoDB connection error**: Verify `MONGODB_URL` is correct and accessible
+- **Google API errors**: Check that `GOOGLE_APPLICATION_CREDENTIALS` is set correctly
+- **Vertex AI errors**: Verify `GOOGLE_CLOUD_PROJECT` and `VERTEX_AI_LOCATION` are correct
+
+### Frontend Issues
+
+- **API connection errors**: Ensure backend is running on `http://localhost:8000`
+- **Build errors**: Run `npm install` to ensure all dependencies are installed
+- **TypeScript errors**: Check that all types are properly defined
+
+## 📚 Documentation
+
+- **API Reference**: `specifications/API_REFERENCE.md`
+- **Architecture**: `specifications/ARCHITECTURE.md`
+- **Database Schema**: `specifications/DATABASE_SCHEMA.md`
+- **Project Status**: `PROJECT_STATUS.md`
+
+## 🛡️ Security Notes
+
+- **Never commit** service account JSON files or `.env` files to version control
+- **Use environment variables** for sensitive credentials
+- **Restrict API access** in production environments
+- **Use secret managers** (e.g., Google Secret Manager) for production deployments
+
+## 📝 License
+
+This project is private and proprietary.
+
+## 🤝 Contributing
+
+This is a private project. For questions or issues, please contact the project maintainers.
+
+---
+
+**Built with ❤️ using FastAPI, React, and Google Vertex AI**
