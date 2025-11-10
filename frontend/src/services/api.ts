@@ -8,11 +8,16 @@ export interface ChatMessage {
 export interface ChatResponse {
   conversation_id: string;
   message: string;
+  action?: "respond" | "clarify" | "execute" | string;
   needs_clarification?: boolean;
   clarification_question?: string;
-  code_preview?: string;
-  diff_preview?: any;
-  execution_result?: any;
+  execution?: {
+    success: boolean;
+    output?: string | null;
+    error?: string | null;
+    notes?: string | null;
+  } | null;
+  plan?: string[] | null;
   error?: boolean;
 }
 
@@ -30,8 +35,15 @@ export interface Message {
   timestamp: string;
   has_file?: boolean;
   file_type?: string;
-  code_preview?: string;
   needs_clarification?: boolean;
+  action?: string;
+  plan?: string[] | null;
+  execution?: {
+    success: boolean;
+    output?: string | null;
+    error?: string | null;
+    notes?: string | null;
+  } | null;
   error?: boolean;
 }
 
@@ -111,5 +123,3 @@ export async function getConversationHistory(
 
   return response.json();
 }
-
-

@@ -1,7 +1,9 @@
 """LLM engine using Google Vertex AI Gemini for chat and reasoning."""
 
+import json
 import os
-from typing import List, Optional
+import re
+from typing import Any, Dict, List, Optional
 
 from app.core.config import settings
 
@@ -115,78 +117,55 @@ class GeminiClient:
         """
         prompt = self._build_chat_prompt(message, history, sheet_data)
         result = self.reasoning_model.generate_content(prompt)
+        response_text = result.text or ""
 
-        # Parse LLM response to extract structured info
-        response_text = result.text
+        parsed = self._parse_structured_response(response_text)
 
-        # Improved clarification detection - only mark as clarification if the LLM explicitly asks a question
-        # Look for question patterns, but not if it's just asking "what do you want?" after providing code
-        response_lower = response_text.lower()
+        if parsed:
+            action = str(parsed.get("action", "respond")).lower()
+            assistant_message = parsed.get("assistant_message") or parsed.get("message")
+            clarification_question = parsed.get("clarification_question")
+            plan = parsed.get("plan")
 
-        # Check for clarification indicators (more sophisticated)
-        has_question_mark = "?" in response_text
-        has_clarification_keywords = any(
-            keyword in response_lower
-            for keyword in [
-                "which sheet",
-                "which file",
-                "which column",
-                "what sheet",
-                "please specify",
-                "please tell me",
-                "could you clarify",
-                "i need more information",
-                "i need to know",
-                "what do you mean",
-                "do you want",
-                "would you like",
-                "which one",
-            ]
-        )
-        has_code = (
-            "```python" in response_text
-            or "def " in response_text
-            or "import " in response_text
-        )
+            if isinstance(plan, str):
+                plan = [plan]
+            elif isinstance(plan, list):
+                plan = [str(step) for step in plan if step]
+            else:
+                plan = None
 
-        # Only mark as clarification if there's a question AND no code generated
-        # If code is present, it's likely a follow-up question, not a clarification request
-        needs_clarification = (
-            has_question_mark and has_clarification_keywords and not has_code
-        )
+            generated_code = parsed.get("code")
+            if generated_code:
+                generated_code = str(generated_code).strip()
 
-        # Suggest execution if code is present
-        suggest_execution = has_code
+            assistant_message = (
+                str(assistant_message).strip()
+                if assistant_message
+                else response_text.strip()
+            )
 
-        # Extract code if present
-        generated_code = None
-        if suggest_execution:
-            # Extract code block
-            if "```python" in response_text:
-                code_start = response_text.find("```python") + 9
-                code_end = response_text.find("```", code_start)
-                if code_end > code_start:
-                    generated_code = response_text[code_start:code_end].strip()
-            elif "def " in response_text:
-                # Try to extract function-based code
-                lines = response_text.split("\n")
-                code_lines = []
-                in_code = False
-                for line in lines:
-                    if line.strip().startswith("def ") or line.strip().startswith(
-                        "import "
-                    ):
-                        in_code = True
-                    if in_code:
-                        code_lines.append(line)
-                generated_code = "\n".join(code_lines)
+            return {
+                "action": action,
+                "response": assistant_message,
+                "needs_clarification": action == "clarify",
+                "clarification_question": clarification_question,
+                "suggest_execution": action == "execute" and bool(generated_code),
+                "generated_code": generated_code,
+                "plan": plan,
+                "raw_response": response_text,
+            }
 
+        # Fallback: treat as plain response
+        cleaned_text = response_text.strip()
         return {
-            "response": response_text,
-            "needs_clarification": needs_clarification,
-            "clarification_question": response_text if needs_clarification else None,
-            "suggest_execution": suggest_execution,
-            "generated_code": generated_code,
+            "action": "respond",
+            "response": cleaned_text,
+            "needs_clarification": False,
+            "clarification_question": None,
+            "suggest_execution": False,
+            "generated_code": None,
+            "plan": None,
+            "raw_response": response_text,
         }
 
     @staticmethod
@@ -287,13 +266,57 @@ class GeminiClient:
                 "\nNote: No sheet data was provided. The user may have provided a Google Sheets URL, but it could not be loaded."
             )
 
-        lines.append("\n=== YOUR RESPONSE ===")
-        lines.append(
-            "Based on the current request and sheet data above, respond appropriately:"
+        lines.extend(
+            [
+                "",
+                "RESPONSE FORMAT:",
+                "Return your answer strictly as valid JSON (no extra text) with the following structure:",
+                "{",
+                '  "action": "execute" | "clarify" | "respond",',
+                '  "assistant_message": "Short friendly message that will be shown to the user.",',
+                '  "clarification_question": "Only include if action is clarify.",',
+                '  "plan": ["Step 1", "Step 2", "Step 3"],',
+                '  "code": "Python code to execute when action is execute. Do NOT include this code inside assistant_message.",',
+                '  "notes": "Optional internal notes."',
+                "}",
+                "",
+                "RULES:",
+                "- Never include Python code or pseudo-code inside 'assistant_message'.",
+                "- Only provide 'code' when action is 'execute'.",
+                "- If the request is ambiguous, set action to 'clarify', ask a specific question, and leave 'code' empty.",
+                "- Always provide an 'assistant_message' that clearly communicates next steps or completion status.",
+                "- When providing a plan, return a concise JSON array of steps describing what you will do.",
+                "- The system automatically executes any code you provide; do not tell the user to run it.",
+                "- Output only the JSON object—no markdown code fences or additional commentary.",
+            ]
         )
-        lines.append(
-            "- If the request is clear and actionable, generate the Python code to execute it."
-        )
-        lines.append("- If clarification is needed, ask a specific question.")
 
         return "\n".join(lines)
+
+    @staticmethod
+    def _parse_structured_response(response_text: str) -> Optional[Dict[str, Any]]:
+        """Extract and parse JSON content from the LLM response."""
+
+        if not response_text:
+            return None
+
+        candidates = []
+
+        json_block_pattern = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL)
+        for match in json_block_pattern.finditer(response_text):
+            candidates.append(match.group(1))
+
+        brace_pattern = re.compile(r"\{.*\}", re.DOTALL)
+        match = brace_pattern.search(response_text)
+        if match:
+            candidates.append(match.group(0))
+
+        candidates.append(response_text.strip())
+
+        for candidate in candidates:
+            try:
+                return json.loads(candidate)
+            except json.JSONDecodeError:
+                continue
+
+        return None

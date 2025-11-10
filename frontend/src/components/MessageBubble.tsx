@@ -1,5 +1,12 @@
 import { type Message } from "../services/api";
-import { Lightbulb, FileSpreadsheet, User } from "lucide-react";
+import {
+  Lightbulb,
+  FileSpreadsheet,
+  User,
+  CheckCircle2,
+  AlertTriangle,
+  XCircle,
+} from "lucide-react";
 
 interface MessageBubbleProps {
   message: Message;
@@ -8,6 +15,33 @@ interface MessageBubbleProps {
 export default function MessageBubble({ message }: MessageBubbleProps) {
   const isUser = message.sender === "user";
   const isError = message.error;
+  const planSteps = Array.isArray(message.plan) ? message.plan : [];
+  const execution = message.execution;
+
+  const getExecutionStyle = () => {
+    if (!execution) return { label: "", icon: null, tone: "" };
+    if (execution.success) {
+      return {
+        label: "Task completed",
+        icon: <CheckCircle2 className="w-4 h-4" />,
+        tone: "bg-emerald-50 text-emerald-700 border border-emerald-100",
+      };
+    }
+    if (execution.error) {
+      return {
+        label: "Task failed",
+        icon: <XCircle className="w-4 h-4" />,
+        tone: "bg-red-50 text-red-700 border border-red-100",
+      };
+    }
+    return {
+      label: "Task completed with warnings",
+      icon: <AlertTriangle className="w-4 h-4" />,
+      tone: "bg-amber-50 text-amber-700 border border-amber-100",
+    };
+  };
+
+  const executionStyle = getExecutionStyle();
 
   return (
     <div
@@ -41,7 +75,7 @@ export default function MessageBubble({ message }: MessageBubbleProps) {
         </div>
 
         <div
-          className={`rounded-xl sm:rounded-2xl px-3 py-2 sm:px-4 sm:py-3 shadow-md transition-all group-hover:shadow-lg ${
+          className={`rounded-xl sm:rounded-2xl px-3 py-2 sm:px-4 sm:py-3 shadow-md transition-all group-hover:shadow-lg space-y-3 ${
             isError
               ? "bg-red-50 border border-red-200 text-red-800"
               : isUser
@@ -68,6 +102,60 @@ export default function MessageBubble({ message }: MessageBubbleProps) {
                   : message.file_type}
               </span>
               <span className="sm:hidden">Sheet</span>
+            </div>
+          )}
+
+          {!isUser && planSteps.length > 0 && (
+            <div
+              className={`rounded-lg border text-xs sm:text-sm px-3 py-2 space-y-1 ${
+                isUser
+                  ? "border-white/30 bg-white/10 text-white"
+                  : "border-slate-200 bg-slate-50 text-slate-700"
+              }`}
+            >
+              <div className="font-semibold tracking-tight uppercase text-[10px] sm:text-xs opacity-70">
+                Plan
+              </div>
+              <ol className="list-decimal list-inside space-y-1">
+                {planSteps.map((step, index) => (
+                  <li key={index}>{step}</li>
+                ))}
+              </ol>
+            </div>
+          )}
+
+          {!isUser && execution && (
+            <div
+              className={`rounded-lg text-xs sm:text-sm px-3 py-2 space-y-1 flex flex-col gap-1 ${
+                isUser
+                  ? "bg-white/10 text-white"
+                  : executionStyle.tone || "bg-slate-100 text-slate-700"
+              }`}
+            >
+              <div className="flex items-center gap-2 font-semibold">
+                <span className="flex items-center gap-1">
+                  {executionStyle.icon}
+                  {executionStyle.label}
+                </span>
+              </div>
+              {execution.output && (
+                <div className="leading-snug">
+                  <span className="font-semibold">Result:</span>{" "}
+                  {execution.output}
+                </div>
+              )}
+              {execution.notes && (
+                <div className="leading-snug">
+                  <span className="font-semibold">Notes:</span>{" "}
+                  {execution.notes}
+                </div>
+              )}
+              {execution.error && (
+                <div className="leading-snug">
+                  <span className="font-semibold">Error:</span>{" "}
+                  {execution.error}
+                </div>
+              )}
             </div>
           )}
         </div>

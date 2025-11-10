@@ -29,7 +29,7 @@ export default function ConversationList({
   };
 
   return (
-    <div className="w-full lg:w-80 h-full flex flex-col bg-white rounded-xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+    <div className="w-full lg:w-80 flex flex-col bg-white rounded-xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden lg:h-full lg:max-h-full">
       {/* Header */}
       <div className="px-4 sm:px-5 py-4 sm:py-5 border-b border-slate-200 bg-linear-to-br from-slate-50 to-white shrink-0">
         <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">

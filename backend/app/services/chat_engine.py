@@ -1,6 +1,7 @@
 """Chat engine for processing user messages with LLM and sheet operations."""
 
 import os
+import re
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
@@ -94,132 +95,133 @@ class ChatEngine:
             sheet_data=sheet_data,
         )
 
+        action = llm_response.get("action", "respond")
+        assistant_message = llm_response.get("response", "")
+        plan_steps = llm_response.get("plan") or []
+
+        def _sanitize_text(message_text: str) -> str:
+            if not message_text:
+                return ""
+            cleaned = message_text.replace("**", "")
+            cleaned = cleaned.replace("__", "")
+            cleaned = cleaned.replace("*", "")
+            cleaned = cleaned.replace("`", "")
+            cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+            return cleaned.strip()
+
         # Check if LLM needs clarification
-        if llm_response.get("needs_clarification"):
+        if action == "clarify" or llm_response.get("needs_clarification"):
+            clarification_message = (
+                llm_response.get("clarification_question") or assistant_message
+            )
+            clarification_message = _sanitize_text(clarification_message.strip())
             response_msg = {
                 "_id": f"msg_{int(datetime.now(timezone.utc).timestamp() * 1000)}",
                 "conversation_id": conversation_id,
                 "sender": "assistant",
-                "message": llm_response["response"],
+                "message": clarification_message,
                 "needs_clarification": True,
                 "timestamp": datetime.now(timezone.utc).isoformat(),
+                "action": "clarify",
             }
+            if plan_steps:
+                response_msg["plan"] = plan_steps
             await db.messages.insert_one(response_msg)
             return {
                 "conversation_id": conversation_id,
-                "message": llm_response["response"],
+                "message": clarification_message,
                 "needs_clarification": True,
                 "clarification_question": llm_response.get("clarification_question"),
+                "action": "clarify",
+                "plan": plan_steps or None,
             }
 
         # Generate code preview if LLM suggests execution
         if llm_response.get("suggest_execution"):
             code = llm_response.get("generated_code", "")
             if code:
-                # Generate preview/diff first
-                preview = await self.code_executor.generate_preview(
-                    code=code, sheet_data=sheet_data
-                )
-
-                # Actually execute the code
                 execution_result = await self.code_executor.execute_code(
                     code=code, sheet_data=sheet_data, safe_mode=True
                 )
 
-                # Build response message with honest feedback
-                if execution_result.get("success"):
-                    # Success case - be clear about what was accomplished
-                    execution_message = (
-                        f"I've executed the code to complete your request.\n\n"
-                    )
+                clean_execution = {
+                    "success": bool(execution_result.get("success")),
+                    "output": execution_result.get("output"),
+                    "error": execution_result.get("error"),
+                    "notes": execution_result.get("warnings"),
+                }
 
-                    # Check if there's actual output or if execution was silent
+                message_body = assistant_message.strip() if assistant_message else ""
+                message_body = _sanitize_text(message_body)
+                if not message_body:
+                    message_body = "I've processed your request."
+
+                if execution_result.get("success"):
                     if execution_result.get("output"):
-                        execution_message += (
-                            f"✅ **Task completed successfully!**\n\n"
-                            f"**Execution Output:**\n{execution_result['output']}\n\n"
+                        message_body += (
+                            "\n\nTask Status: Success\n"
+                            f"Result:\n{execution_result['output']}"
                         )
                     elif execution_result.get("warnings"):
-                        # There might be warnings but no output
-                        execution_message += (
-                            f"⚠️ **Code executed with warnings:**\n\n"
-                            f"**Warnings:**\n{execution_result['warnings']}\n\n"
+                        message_body += (
+                            "\n\nTask Status: Completed with warnings\n"
+                            f"Warnings:\n{execution_result['warnings']}"
                         )
                     else:
-                        # No output - this might mean the code didn't actually run or had a silent error
-                        # Check if we can verify execution
-                        execution_message += (
-                            f"⚠️ **Code executed, but no output was captured.**\n\n"
-                            f"This could mean:\n"
-                            f"- The code ran but didn't produce any output\n"
-                            f"- The function may not have been called correctly\n"
-                            f"- There might have been a silent error (e.g., early return, exception caught inside function)\n"
-                            f"- The function may have failed silently\n\n"
-                            f"**Please check your Google Sheet to verify if the changes were applied.**\n"
-                            f"If nothing changed, there may have been an issue with:\n"
-                            f"- Missing GOOGLE_APPLICATION_CREDENTIALS environment variable\n"
-                            f"- Permission issues (service account not shared with the sheet)\n"
-                            f"- Network connectivity issues\n"
-                            f"- An error that was caught inside the function\n\n"
-                        )
-
-                    # Add the original LLM explanation if it's helpful
-                    if (
-                        llm_response.get("response")
-                        and "```python" not in llm_response["response"]
-                    ):
-                        execution_message += (
-                            f"**What was attempted:**\n{llm_response['response']}\n\n"
-                        )
+                        message_body += "\n\nTask Status: Success"
                 else:
-                    # Failure case - be honest and helpful
                     error_msg = execution_result.get("error", "Unknown error occurred")
-                    execution_message = (
-                        f"{llm_response['response']}\n\n"
-                        f"⚠️ **I attempted to execute the task, but encountered an issue:**\n\n"
-                        f"**Error:** {error_msg}\n\n"
-                        f"I apologize, but I was not able to complete your request. "
-                        f"This could be due to:\n"
-                        f"- Permission issues with the Google Sheet\n"
-                        f"- Network connectivity problems\n"
-                        f"- An issue with the generated code\n"
-                        f"- Missing required credentials or configuration\n\n"
-                        f"**What you can do:**\n"
-                        f"- Check that the Google Sheet is shared with the service account\n"
-                        f"- Verify your network connection\n"
-                        f"- Try rephrasing your request or breaking it into smaller steps\n"
-                        f"- Check the code preview below to see what was attempted"
+                    message_body += (
+                        "\n\nTask Status: Failed\n"
+                        f"Error: {error_msg}\n"
+                        "Please verify the sheet permissions, your network connection, and the provided details."
                     )
+                message_body = _sanitize_text(message_body)
 
                 response_msg = {
                     "_id": f"msg_{int(datetime.now(timezone.utc).timestamp() * 1000)}",
                     "conversation_id": conversation_id,
                     "sender": "assistant",
-                    "message": execution_message,
-                    "code_preview": code,
-                    "diff_preview": preview,
-                    "execution_result": execution_result,
+                    "message": message_body,
                     "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "action": "execute",
+                    "execution": clean_execution,
                 }
+                if plan_steps:
+                    response_msg["plan"] = plan_steps
+
                 await db.messages.insert_one(response_msg)
                 return {
                     "conversation_id": conversation_id,
-                    "message": execution_message,
-                    "code_preview": code,
-                    "diff_preview": preview,
-                    "execution_result": execution_result,
+                    "message": message_body,
+                    "action": "execute",
+                    "execution": clean_execution,
+                    "plan": plan_steps or None,
                 }
 
         # Simple response (no execution needed)
+        base_message = (
+            assistant_message.strip()
+            if assistant_message
+            else llm_response.get("raw_response", "")
+        )
+        base_message = _sanitize_text(base_message)
+        if not base_message:
+            base_message = "I have noted your request."
         response_msg = {
             "_id": f"msg_{int(datetime.now(timezone.utc).timestamp() * 1000)}",
             "conversation_id": conversation_id,
             "sender": "assistant",
-            "message": llm_response["response"],
+            "message": base_message,
             "timestamp": datetime.now(timezone.utc).isoformat(),
+            "action": action,
         }
+        if plan_steps:
+            response_msg["plan"] = plan_steps
         await db.messages.insert_one(response_msg)
         return {
             "conversation_id": conversation_id,
-            "message": llm_response["response"],
+            "message": base_message,
+            "action": action,
+            "plan": plan_steps or None,
         }

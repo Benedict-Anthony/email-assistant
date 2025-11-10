@@ -5,7 +5,6 @@ import {
   type Message,
 } from "../services/api";
 import MessageBubble from "./MessageBubble";
-import CodePreview from "./CodePreview";
 import {
   MessageSquare,
   Lightbulb,
@@ -91,8 +90,10 @@ export default function ChatInterface({
         sender: "assistant",
         message: response.message,
         timestamp: new Date().toISOString(),
-        code_preview: response.code_preview,
         needs_clarification: response.needs_clarification,
+        action: response.action,
+        plan: response.plan ?? null,
+        execution: response.execution ?? null,
         error: response.error,
       };
 
@@ -165,11 +166,6 @@ export default function ChatInterface({
               className="animate-in fade-in slide-in-from-bottom-4 duration-300"
             >
               <MessageBubble message={message} />
-              {message.code_preview && (
-                <div className="mt-3 sm:mt-4 ml-0 sm:ml-12 md:ml-14">
-                  <CodePreview code={message.code_preview} />
-                </div>
-              )}
             </div>
           ))
         )}

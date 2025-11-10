@@ -23,6 +23,29 @@ function App() {
     loadConversations();
   }, []);
 
+  useEffect(() => {
+    const handleResize = () => {
+      if (window.innerWidth >= 1024) {
+        setSidebarOpen(false);
+      }
+    };
+
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
+  useEffect(() => {
+    if (sidebarOpen) {
+      document.body.style.overflow = "hidden";
+    } else {
+      document.body.style.overflow = "";
+    }
+
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [sidebarOpen]);
+
   const loadConversations = async () => {
     try {
       const data = await getConversations();
@@ -106,9 +129,9 @@ function App() {
 
       {/* Main Content */}
       <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 py-3 sm:py-4 md:py-6">
-        <div className="flex gap-3 sm:gap-4 md:gap-6 h-[calc(100vh-4rem)] sm:h-[calc(100vh-5rem)] md:h-[calc(100vh-6rem)]">
+        <div className="flex flex-col lg:flex-row gap-3 sm:gap-4 md:gap-6 min-h-[calc(100vh-4rem)] sm:min-h-[calc(100vh-5rem)] md:min-h-[calc(100vh-6rem)] lg:h-[calc(100vh-6rem)]">
           {/* Sidebar - Desktop */}
-          <div className="hidden lg:block lg:w-80 shrink-0">
+          <div className="hidden lg:flex lg:w-80 lg:shrink-0 lg:overflow-hidden">
             <ConversationList
               conversations={conversations}
               currentConversationId={currentConversationId}

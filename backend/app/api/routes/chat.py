@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import datetime, timezone
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -44,10 +44,11 @@ class ChatResponse(BaseModel):
 
     conversation_id: str
     message: str
+    action: Optional[str] = None
     needs_clarification: Optional[bool] = False
     clarification_question: Optional[str] = None
-    code_preview: Optional[str] = None
-    diff_preview: Optional[dict] = None
+    execution: Optional[dict] = None
+    plan: Optional[List[str]] = None
 
 
 @router.post(
@@ -116,9 +117,11 @@ async def start_conversation(db=Depends(get_database)):
     
     **Response includes:**
     - `message`: Assistant's response
+    - `action`: What the assistant decided to do (`respond`, `clarify`, `execute`)
     - `needs_clarification`: True if LLM needs more info
-    - `code_preview`: Generated Python code (if applicable)
-    - `diff_preview`: Preview of changes (if applicable)
+    - `clarification_question`: Populated when more detail is required
+    - `execution`: Summary of execution outcome (without exposing code)
+    - `plan`: Optional list of planned steps
     """,
 )
 async def chat(
@@ -313,8 +316,10 @@ async def get_chat_history(
             "timestamp": m.get("timestamp"),
             "has_file": m.get("has_file", False),
             "file_type": m.get("file_type"),
-            "code_preview": m.get("code_preview"),
             "needs_clarification": m.get("needs_clarification", False),
+            "action": m.get("action"),
+            "plan": m.get("plan"),
+            "execution": m.get("execution"),
         }
         async for m in db.messages.find({"conversation_id": conversation_id}).sort(
             "timestamp", 1
