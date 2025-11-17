@@ -1,4 +1,8 @@
-const API_BASE_URL = "/api/v1";
+const DEFAULT_API_HOST = "http://localhost:8000";
+const API_HOST = (
+  import.meta.env.VITE_API_BASE_URL || DEFAULT_API_HOST
+).replace(/\/$/, "");
+const API_BASE_URL = `${API_HOST}/api/v1`;
 
 export interface ChatMessage {
   message: string;
@@ -9,15 +13,9 @@ export interface ChatResponse {
   conversation_id: string;
   message: string;
   action?: "respond" | "clarify" | "execute" | string;
+  status?: string;
   needs_clarification?: boolean;
   clarification_question?: string;
-  execution?: {
-    success: boolean;
-    output?: string | null;
-    error?: string | null;
-    notes?: string | null;
-  } | null;
-  plan?: string[] | null;
   error?: boolean;
 }
 
@@ -26,6 +24,12 @@ export interface Conversation {
   created_at: string;
   updated_at: string;
   message_count: number;
+  title?: string;
+  active_sheet?: {
+    sheet_id?: string;
+    title?: string;
+    url?: string;
+  } | null;
 }
 
 export interface Message {
@@ -37,12 +41,12 @@ export interface Message {
   file_type?: string;
   needs_clarification?: boolean;
   action?: string;
-  plan?: string[] | null;
-  execution?: {
-    success: boolean;
-    output?: string | null;
-    error?: string | null;
-    notes?: string | null;
+  status?: string;
+  sheet_reference?: {
+    source?: string;
+    value?: string;
+    sheet_id?: string;
+    sheet_title?: string;
   } | null;
   error?: boolean;
 }
@@ -53,6 +57,36 @@ export interface ConversationHistory {
   updated_at: string;
   message_count: number;
   messages: Message[];
+}
+
+export interface UsageLog {
+  _id: string;
+  conversation_id: string;
+  timestamp: string;
+  status?: string;
+  action?: string;
+  user_message?: string;
+  assistant_message?: string;
+  sheet_context?: {
+    sheet_id?: string;
+    title?: string;
+    url?: string;
+    sheet_names?: string[];
+  } | null;
+  llm?: {
+    action?: string;
+    plan?: string[];
+    clarification_question?: string | null;
+    raw_response?: string;
+    generated_code?: string;
+  };
+  execution_result?: {
+    success?: boolean;
+    output?: string | null;
+    error?: string | null;
+    notes?: string | null;
+    code?: string | null;
+  } | null;
 }
 
 export async function startConversation(): Promise<{
@@ -74,8 +108,7 @@ export async function startConversation(): Promise<{
 
 export async function sendMessage(
   conversationId: string,
-  message: string,
-  googleSheetsUrl?: string
+  message: string
 ): Promise<ChatResponse> {
   const response = await fetch(`${API_BASE_URL}/chat/${conversationId}`, {
     method: "POST",
@@ -84,7 +117,6 @@ export async function sendMessage(
     },
     body: JSON.stringify({
       message,
-      google_sheets_url: googleSheetsUrl || undefined,
     }),
   });
 
@@ -119,6 +151,49 @@ export async function getConversationHistory(
 
   if (!response.ok) {
     throw new Error("Failed to load conversation history");
+  }
+
+  return response.json();
+}
+
+export async function getUsageLogs(params?: {
+  limit?: number;
+  conversationId?: string;
+}): Promise<UsageLog[]> {
+  const query = new URLSearchParams();
+  if (params?.limit) {
+    query.set("limit", params.limit.toString());
+  }
+  if (params?.conversationId) {
+    query.set("conversation_id", params.conversationId);
+  }
+  const qs = query.toString();
+  const response = await fetch(
+    `${API_BASE_URL}/admin/usage${qs ? `?${qs}` : ""}`
+  );
+  if (!response.ok) {
+    throw new Error("Failed to load usage logs");
+  }
+  return response.json();
+}
+
+export async function getUsageLog(logId: string): Promise<UsageLog> {
+  const response = await fetch(`${API_BASE_URL}/admin/usage/${logId}`);
+  if (!response.ok) {
+    throw new Error("Failed to load usage log details");
+  }
+  return response.json();
+}
+
+export async function deleteConversation(
+  conversationId: string
+): Promise<{ success: boolean; message: string }> {
+  const response = await fetch(`${API_BASE_URL}/chat/${conversationId}`, {
+    method: "DELETE",
+  });
+
+  if (!response.ok) {
+    throw new Error("Failed to delete conversation");
   }
 
   return response.json();

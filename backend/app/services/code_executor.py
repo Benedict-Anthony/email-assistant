@@ -15,10 +15,8 @@ class CodeExecutor:
 
     def __init__(self):
         # Allowed imports for sheet manipulation
+        # Note: Only Google Sheets API via googleapiclient is allowed, not gspread or pandas
         self.allowed_imports = {
-            "pandas",
-            "openpyxl",
-            "xlrd",
             "json",
             "csv",
             "math",
@@ -255,8 +253,9 @@ class CodeExecutor:
 
                 exec_globals["pd"] = pd
 
-            # Import Google API libraries if needed
-            if "google" in modified_code:
+            # Always import Google API libraries if sheet_data is provided (we'll need them for sheet operations)
+            # Also check if code mentions google or sheets operations
+            if sheet_data or "google" in modified_code.lower() or "sheet" in modified_code.lower():
                 try:
                     from google.oauth2 import service_account
                     from googleapiclient.discovery import build
@@ -266,6 +265,23 @@ class CodeExecutor:
                     exec_globals["Credentials"] = service_account.Credentials
                     exec_globals["build"] = build
                     exec_globals["HttpError"] = HttpError
+                    
+                    # Provide a helper function to get authenticated service with write permissions
+                    # This is ALWAYS available when sheet_data is provided
+                    def get_sheets_service():
+                        """Get authenticated Google Sheets service with write permissions"""
+                        creds_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+                        if not creds_path:
+                            raise ValueError("GOOGLE_APPLICATION_CREDENTIALS not set")
+                        
+                        # Use write scope for editing sheets
+                        creds = service_account.Credentials.from_service_account_file(
+                            creds_path,
+                            scopes=["https://www.googleapis.com/auth/spreadsheets"],
+                        )
+                        return build("sheets", "v4", credentials=creds, cache_discovery=False)
+                    
+                    exec_globals["get_sheets_service"] = get_sheets_service
                 except ImportError as e:
                     return {
                         "success": False,
@@ -275,6 +291,32 @@ class CodeExecutor:
             # If sheet_data provided, inject as variable
             if sheet_data:
                 exec_globals["sheet_data"] = sheet_data
+                # Also provide spreadsheet_id as a convenience variable
+                exec_globals["SPREADSHEET_ID"] = sheet_data.get("sheet_id", "")
+                
+                # Ensure get_sheets_service is available even if google wasn't in the code
+                if "get_sheets_service" not in exec_globals:
+                    try:
+                        from google.oauth2 import service_account
+                        from googleapiclient.discovery import build
+                        
+                        def get_sheets_service():
+                            """Get authenticated Google Sheets service with write permissions"""
+                            creds_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+                            if not creds_path:
+                                raise ValueError("GOOGLE_APPLICATION_CREDENTIALS not set")
+                            
+                            creds = service_account.Credentials.from_service_account_file(
+                                creds_path,
+                                scopes=["https://www.googleapis.com/auth/spreadsheets"],
+                            )
+                            return build("sheets", "v4", credentials=creds, cache_discovery=False)
+                        
+                        exec_globals["get_sheets_service"] = get_sheets_service
+                        exec_globals["service_account"] = service_account
+                        exec_globals["build"] = build
+                    except ImportError:
+                        pass  # Will be caught by validation
 
             # Ensure GOOGLE_APPLICATION_CREDENTIALS is available in the execution context
             # This is critical for Google Sheets API operations

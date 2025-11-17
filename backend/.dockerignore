@@ -1,0 +1,15 @@
+__pycache__
+*.py[cod]
+*.log
+venv/
+env/
+.envrc
+poetry.lock
+Pipfile
+Pipfile.lock
+.env.example
+.env.local
+.DS_Store
+.git
+.gitignore
+.idea

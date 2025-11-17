@@ -11,20 +11,30 @@ import {
   Loader2,
   Send,
   FileSpreadsheet,
+  ExternalLink,
+  Trash2,
 } from "lucide-react";
+import { deleteConversation } from "../services/api";
 
 interface ChatInterfaceProps {
   conversationId: string;
   onConversationUpdate: () => void;
+  activeSheet: {
+    sheet_id?: string;
+    title?: string;
+    url?: string;
+  } | null;
+  onDeleteConversation?: () => void;
 }
 
 export default function ChatInterface({
   conversationId,
   onConversationUpdate,
+  activeSheet,
+  onDeleteConversation,
 }: ChatInterfaceProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
-  const [sheetsUrl, setSheetsUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(true);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -60,7 +70,6 @@ export default function ChatInterface({
     if (!input.trim() || loading) return;
 
     const userMessage = input.trim();
-    const sheetsUrlValue = sheetsUrl.trim() || undefined;
 
     // Add user message immediately
     const newUserMessage: Message = {
@@ -68,21 +77,14 @@ export default function ChatInterface({
       sender: "user",
       message: userMessage,
       timestamp: new Date().toISOString(),
-      has_file: !!sheetsUrlValue,
-      file_type: sheetsUrlValue ? "google_sheets" : undefined,
     };
 
     setMessages((prev) => [...prev, newUserMessage]);
     setInput("");
-    setSheetsUrl("");
     setLoading(true);
 
     try {
-      const response = await sendMessage(
-        conversationId,
-        userMessage,
-        sheetsUrlValue
-      );
+      const response = await sendMessage(conversationId, userMessage);
 
       // Add assistant response
       const assistantMessage: Message = {
@@ -92,8 +94,7 @@ export default function ChatInterface({
         timestamp: new Date().toISOString(),
         needs_clarification: response.needs_clarification,
         action: response.action,
-        plan: response.plan ?? null,
-        execution: response.execution ?? null,
+        status: response.status,
         error: response.error,
       };
 
@@ -139,9 +140,28 @@ export default function ChatInterface({
               AI Chat
             </h2>
             <p className="text-xs text-slate-500 hidden sm:block">
-              Ask me anything
+              Share your day and I'll log it for you
             </p>
           </div>
+        </div>
+        <div className="mt-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          {activeSheet?.title ? (
+            <a
+              href={activeSheet.url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-blue-600 hover:text-blue-800"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              Logging to: {activeSheet.title}
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          ) : (
+            <div className="text-xs sm:text-sm text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-1 inline-flex items-center gap-2">
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              Share a Google Sheet link to get started
+            </div>
+          )}
         </div>
       </div>
 
@@ -186,19 +206,6 @@ export default function ChatInterface({
       {/* Input Area */}
       <div className="px-3 sm:px-4 md:px-6 py-3 sm:py-4 md:py-5 bg-white border-t border-slate-200 shadow-lg shrink-0">
         <form onSubmit={handleSubmit} className="space-y-2 sm:space-y-3">
-          {/* Google Sheets URL Input */}
-          <div className="relative">
-            <FileSpreadsheet className="absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Google Sheets URL (optional)"
-              className="w-full pl-9 sm:pl-10 pr-3 sm:pr-4 py-2 sm:py-2.5 rounded-lg sm:rounded-xl border border-slate-200 bg-slate-50 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all placeholder:text-slate-400"
-              value={sheetsUrl}
-              onChange={(e) => setSheetsUrl(e.target.value)}
-              disabled={loading}
-            />
-          </div>
-
           {/* Message Input */}
           <div className="flex gap-2">
             <input
@@ -230,6 +237,32 @@ export default function ChatInterface({
                 </>
               )}
             </button>
+            {onDeleteConversation && (
+              <button
+                type="button"
+                onClick={async () => {
+                  if (
+                    confirm(
+                      "Are you sure you want to delete this conversation? This action cannot be undone."
+                    )
+                  ) {
+                    try {
+                      await deleteConversation(conversationId);
+                      onDeleteConversation();
+                    } catch (error) {
+                      console.error("Failed to delete conversation:", error);
+                      alert("Failed to delete conversation. Please try again.");
+                    }
+                  }
+                }}
+                className="px-4 py-2.5 sm:px-6 sm:py-3 rounded-lg sm:rounded-xl bg-red-500 text-white font-semibold shadow-lg hover:shadow-xl hover:scale-105 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center gap-1.5 sm:gap-2 text-sm sm:text-base shrink-0"
+                disabled={loading}
+                title="Delete conversation"
+              >
+                <Trash2 className="w-4 h-4 sm:w-5 sm:h-5" />
+                <span className="hidden sm:inline">Delete</span>
+              </button>
+            )}
           </div>
         </form>
       </div>

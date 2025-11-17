@@ -5,11 +5,12 @@ A modern, responsive React 19 + TypeScript frontend for the Email Assistant appl
 ## 🚀 Features
 
 - **💬 Real-time Chat Interface**: Interactive chat interface for conversing with the AI assistant
-- **📊 Google Sheets Integration**: Attach Google Sheets URLs to messages for direct manipulation
+- **📊 Auto Sheet Detection**: Paste a Google Sheets link anywhere in your message and the assistant will remember it
 - **📱 Fully Responsive Design**: Beautiful UI that works seamlessly on mobile, tablet, and desktop
 - **🎨 Modern UI Components**: Built with Tailwind CSS v4.1 and daisyUI for a polished look
 - **⚡ Fast Development**: Vite 6.0 for lightning-fast hot module replacement
-- **🔍 Code Preview**: Syntax-highlighted code preview for generated Python code
+- **🧠 Companion Mode**: Friendly wellness tracker that logs workouts, medications, and notes straight into your sheet
+- **🛡️ Admin Console**: Built-in audit dashboard to inspect reasoning, plans, and execution logs
 - **💾 Conversation Management**: Track and manage multiple conversations with full history
 - **📱 Mobile Support**: Slide-out sidebar drawer for mobile devices
 
@@ -73,7 +74,7 @@ frontend/
 │   │   ├── ChatInterface.tsx    # Main chat interface
 │   │   ├── ConversationList.tsx  # Sidebar conversation list
 │   │   ├── MessageBubble.tsx     # Individual message display
-│   │   └── CodePreview.tsx       # Code preview component
+│   │   └── AdminPanel.tsx        # Admin usage console
 │   ├── services/
 │   │   └── api.ts           # API client for backend communication
 │   ├── App.tsx              # Main app component
@@ -93,9 +94,11 @@ frontend/
 The main chat interface component that handles:
 
 - Message display and scrolling
-- Input handling (message and Google Sheets URL)
+- Input handling with optional Google Sheets URL field (still available when needed)
 - Loading states
 - Error handling
+- Active sheet indicator with quick link
+- Mobile-friendly layout with fixed header/input areas
 
 ### ConversationList
 
@@ -113,16 +116,18 @@ Individual message display with:
 - User and assistant message styling
 - Timestamp display
 - File attachment indicators
-- Error message styling
-- Code preview integration
+- Status badges (success, warning, needs clarification, errors)
+- Sheet detection chips for user messages
+- Clarification reminder badges
 
-### CodePreview
+### AdminPanel
 
-Syntax-highlighted code preview with:
+Dedicated admin dashboard that provides:
 
-- Terminal-style header
-- Monospace font
-- Dark theme
+- Paginated activity stream with status chips
+- Detailed reasoning view (plan, code, execution output)
+- Sheet context preview and quick links
+- Conversation filter and manual refresh controls
 
 ## 🔌 API Integration
 

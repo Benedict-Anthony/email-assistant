@@ -45,10 +45,9 @@ class ChatResponse(BaseModel):
     conversation_id: str
     message: str
     action: Optional[str] = None
+    status: Optional[str] = "info"
     needs_clarification: Optional[bool] = False
     clarification_question: Optional[str] = None
-    execution: Optional[dict] = None
-    plan: Optional[List[str]] = None
 
 
 @router.post(
@@ -77,9 +76,19 @@ async def start_conversation(db=Depends(get_database)):
         "created_at": datetime.now(timezone.utc).isoformat(),
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "messages": [],
+        "active_sheet": None,
+        "sheet_history": [],
     }
     await db.conversations.insert_one(conversation_doc)
-    return {"conversation_id": conversation_id}
+    
+    # Generate a default title
+    title = f"Chat {conversation_id[-6:]}"
+    await db.conversations.update_one(
+        {"_id": conversation_id},
+        {"$set": {"title": title}},
+    )
+    
+    return {"conversation_id": conversation_id, "title": title}
 
 
 @router.post(
@@ -118,10 +127,9 @@ async def start_conversation(db=Depends(get_database)):
     **Response includes:**
     - `message`: Assistant's response
     - `action`: What the assistant decided to do (`respond`, `clarify`, `execute`)
+    - `status`: High-level outcome (success, warning, error, needs_sheet, info)
     - `needs_clarification`: True if LLM needs more info
     - `clarification_question`: Populated when more detail is required
-    - `execution`: Summary of execution outcome (without exposing code)
-    - `plan`: Optional list of planned steps
     """,
 )
 async def chat(
@@ -257,6 +265,8 @@ async def list_chat_conversations(
                 "created_at": conv.get("created_at"),
                 "updated_at": conv.get("updated_at"),
                 "message_count": message_count,
+                "active_sheet": conv.get("active_sheet"),
+                "title": conv.get("title", f"Chat {conv['_id'][-6:]}"),
             }
         )
 
@@ -318,8 +328,8 @@ async def get_chat_history(
             "file_type": m.get("file_type"),
             "needs_clarification": m.get("needs_clarification", False),
             "action": m.get("action"),
-            "plan": m.get("plan"),
-            "execution": m.get("execution"),
+            "status": m.get("status"),
+            "sheet_reference": m.get("sheet_reference"),
         }
         async for m in db.messages.find({"conversation_id": conversation_id}).sort(
             "timestamp", 1
@@ -333,3 +343,39 @@ async def get_chat_history(
         "message_count": len(messages),
         "messages": messages,
     }
+
+
+@router.delete(
+    "/chat/{conversation_id}",
+    status_code=200,
+    summary="Delete a chat conversation",
+    description="Deletes a conversation and all its associated messages",
+    responses={
+        200: {
+            "description": "Conversation deleted successfully",
+            "content": {
+                "application/json": {
+                    "example": {"success": True, "message": "Conversation deleted"}
+                }
+            },
+        },
+        404: {"description": "Conversation not found"},
+    },
+)
+async def delete_conversation(
+    conversation_id: str,
+    db=Depends(get_database),
+):
+    """Delete a conversation and all its messages"""
+    # Verify conversation exists
+    conv = await db.conversations.find_one({"_id": conversation_id})
+    if not conv:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    # Delete all messages for this conversation
+    await db.messages.delete_many({"conversation_id": conversation_id})
+
+    # Delete the conversation
+    await db.conversations.delete_one({"_id": conversation_id})
+
+    return {"success": True, "message": "Conversation deleted"}

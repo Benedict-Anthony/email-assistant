@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { type Message } from "../services/api";
 import {
   Lightbulb,
@@ -15,33 +16,40 @@ interface MessageBubbleProps {
 export default function MessageBubble({ message }: MessageBubbleProps) {
   const isUser = message.sender === "user";
   const isError = message.error;
-  const planSteps = Array.isArray(message.plan) ? message.plan : [];
-  const execution = message.execution;
+  const status = message.status;
 
-  const getExecutionStyle = () => {
-    if (!execution) return { label: "", icon: null, tone: "" };
-    if (execution.success) {
-      return {
-        label: "Task completed",
-        icon: <CheckCircle2 className="w-4 h-4" />,
-        tone: "bg-emerald-50 text-emerald-700 border border-emerald-100",
-      };
-    }
-    if (execution.error) {
-      return {
-        label: "Task failed",
-        icon: <XCircle className="w-4 h-4" />,
-        tone: "bg-red-50 text-red-700 border border-red-100",
-      };
-    }
-    return {
-      label: "Task completed with warnings",
-      icon: <AlertTriangle className="w-4 h-4" />,
+  const statusStyles: Record<
+    string,
+    { label: string; tone: string; icon: ReactNode }
+  > = {
+    success: {
+      label: "Logged successfully",
+      tone: "bg-emerald-50 text-emerald-700 border border-emerald-100",
+      icon: <CheckCircle2 className="w-3.5 h-3.5" />,
+    },
+    warning: {
+      label: "Logged with notes",
       tone: "bg-amber-50 text-amber-700 border border-amber-100",
-    };
+      icon: <AlertTriangle className="w-3.5 h-3.5" />,
+    },
+    error: {
+      label: "Action failed",
+      tone: "bg-red-50 text-red-700 border border-red-100",
+      icon: <XCircle className="w-3.5 h-3.5" />,
+    },
+    needs_clarification: {
+      label: "Needs clarification",
+      tone: "bg-amber-50 text-amber-700 border border-amber-100",
+      icon: <AlertTriangle className="w-3.5 h-3.5" />,
+    },
+    needs_sheet: {
+      label: "Sheet required",
+      tone: "bg-blue-50 text-blue-700 border border-blue-100",
+      icon: <FileSpreadsheet className="w-3.5 h-3.5" />,
+    },
   };
 
-  const executionStyle = getExecutionStyle();
+  const statusMeta = status ? statusStyles[status] : undefined;
 
   return (
     <div
@@ -105,57 +113,25 @@ export default function MessageBubble({ message }: MessageBubbleProps) {
             </div>
           )}
 
-          {!isUser && planSteps.length > 0 && (
+          {statusMeta && !isUser && (
             <div
-              className={`rounded-lg border text-xs sm:text-sm px-3 py-2 space-y-1 ${
-                isUser
-                  ? "border-white/30 bg-white/10 text-white"
-                  : "border-slate-200 bg-slate-50 text-slate-700"
-              }`}
+              className={`inline-flex items-center gap-2 mt-2 text-xs font-semibold px-3 py-1 rounded-full ${statusMeta.tone}`}
             >
-              <div className="font-semibold tracking-tight uppercase text-[10px] sm:text-xs opacity-70">
-                Plan
-              </div>
-              <ol className="list-decimal list-inside space-y-1">
-                {planSteps.map((step, index) => (
-                  <li key={index}>{step}</li>
-                ))}
-              </ol>
+              {statusMeta.icon}
+              {statusMeta.label}
             </div>
           )}
 
-          {!isUser && execution && (
+          {isUser && message.sheet_reference?.value && (
             <div
-              className={`rounded-lg text-xs sm:text-sm px-3 py-2 space-y-1 flex flex-col gap-1 ${
+              className={`inline-flex items-center gap-1 mt-2 text-[11px] px-2 py-1 rounded ${
                 isUser
-                  ? "bg-white/10 text-white"
-                  : executionStyle.tone || "bg-slate-100 text-slate-700"
+                  ? "bg-white/20 text-white"
+                  : "bg-slate-100 text-slate-600 border border-slate-200"
               }`}
             >
-              <div className="flex items-center gap-2 font-semibold">
-                <span className="flex items-center gap-1">
-                  {executionStyle.icon}
-                  {executionStyle.label}
-                </span>
-              </div>
-              {execution.output && (
-                <div className="leading-snug">
-                  <span className="font-semibold">Result:</span>{" "}
-                  {execution.output}
-                </div>
-              )}
-              {execution.notes && (
-                <div className="leading-snug">
-                  <span className="font-semibold">Notes:</span>{" "}
-                  {execution.notes}
-                </div>
-              )}
-              {execution.error && (
-                <div className="leading-snug">
-                  <span className="font-semibold">Error:</span>{" "}
-                  {execution.error}
-                </div>
-              )}
+              <FileSpreadsheet className="w-3 h-3" />
+              Linked sheet detected
             </div>
           )}
         </div>

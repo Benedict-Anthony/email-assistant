@@ -1,11 +1,13 @@
 import { type Conversation } from "../App";
-import { MessageSquare, Plus } from "lucide-react";
+import { MessageSquare, Plus, Trash2 } from "lucide-react";
+import { deleteConversation } from "../services/api";
 
 interface ConversationListProps {
   conversations: Conversation[];
   currentConversationId: string | null;
   onSelectConversation: (conversationId: string) => void;
   onNewConversation: () => void;
+  onDeleteConversation: () => void;
   loading: boolean;
 }
 
@@ -14,6 +16,7 @@ export default function ConversationList({
   currentConversationId,
   onSelectConversation,
   onNewConversation,
+  onDeleteConversation,
   loading,
 }: ConversationListProps) {
   const formatDate = (dateString: string) => {
@@ -78,40 +81,79 @@ export default function ConversationList({
             {conversations.map((conv) => {
               const isActive = currentConversationId === conv.conversation_id;
               return (
-                <button
+                <div
                   key={conv.conversation_id}
-                  className={`w-full p-2.5 sm:p-3 rounded-lg sm:rounded-xl transition-all text-left group ${
+                  className={`w-full p-2.5 sm:p-3 rounded-lg sm:rounded-xl transition-all group ${
                     isActive
                       ? "bg-linear-to-r from-blue-500 to-indigo-600 text-white shadow-lg"
-                      : "hover:bg-slate-50 text-slate-700 active:bg-slate-100"
+                      : "hover:bg-slate-50 text-slate-700"
                   }`}
-                  onClick={() => onSelectConversation(conv.conversation_id)}
                 >
                   <div className="flex items-center gap-2 sm:gap-3">
-                    <div
-                      className={`w-8 h-8 sm:w-10 sm:h-10 rounded-md sm:rounded-lg flex items-center justify-center font-bold text-xs shadow-md transition-all shrink-0 ${
-                        isActive
-                          ? "bg-white/20 text-white"
-                          : "bg-linear-to-br from-blue-100 to-indigo-100 text-blue-700"
-                      }`}
+                    <button
+                      onClick={() => onSelectConversation(conv.conversation_id)}
+                      className="flex-1 flex items-center gap-2 sm:gap-3 text-left min-w-0"
                     >
-                      {conv.conversation_id.slice(-2).toUpperCase()}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="font-semibold text-xs sm:text-sm truncate">
-                        Chat {conv.conversation_id.slice(-6)}
-                      </div>
                       <div
-                        className={`text-xs mt-0.5 ${
-                          isActive ? "text-white/80" : "text-slate-500"
+                        className={`w-8 h-8 sm:w-10 sm:h-10 rounded-md sm:rounded-lg flex items-center justify-center font-bold text-xs shadow-md transition-all shrink-0 ${
+                          isActive
+                            ? "bg-white/20 text-white"
+                            : "bg-linear-to-br from-blue-100 to-indigo-100 text-blue-700"
                         }`}
                       >
-                        {formatDate(conv.updated_at)} • {conv.message_count}{" "}
-                        {conv.message_count === 1 ? "msg" : "msgs"}
+                        {conv.conversation_id.slice(-2).toUpperCase()}
                       </div>
-                    </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="font-semibold text-xs sm:text-sm truncate">
+                          {conv.title || `Chat ${conv.conversation_id.slice(-6)}`}
+                        </div>
+                        <div
+                          className={`text-xs mt-0.5 ${
+                            isActive ? "text-white/80" : "text-slate-500"
+                          }`}
+                        >
+                          {formatDate(conv.updated_at)} • {conv.message_count}{" "}
+                          {conv.message_count === 1 ? "msg" : "msgs"}
+                        </div>
+                        {conv.active_sheet?.title && (
+                          <div
+                            className={`text-[11px] mt-0.5 truncate ${
+                              isActive ? "text-white/70" : "text-slate-400"
+                            }`}
+                          >
+                            📄 {conv.active_sheet.title}
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                    <button
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        if (
+                          confirm(
+                            "Are you sure you want to delete this conversation? This action cannot be undone."
+                          )
+                        ) {
+                          try {
+                            await deleteConversation(conv.conversation_id);
+                            onDeleteConversation();
+                          } catch (error) {
+                            console.error("Failed to delete conversation:", error);
+                            alert("Failed to delete conversation. Please try again.");
+                          }
+                        }
+                      }}
+                      className={`p-1.5 sm:p-2 rounded-lg transition-all shrink-0 opacity-0 group-hover:opacity-100 ${
+                        isActive
+                          ? "hover:bg-white/20 text-white"
+                          : "hover:bg-red-50 text-red-600"
+                      }`}
+                      title="Delete conversation"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    </button>
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>

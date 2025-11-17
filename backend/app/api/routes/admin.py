@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from app.core.database import get_database
@@ -37,6 +37,44 @@ async def logs(page: int = 1, page_size: int = 50, db=Depends(get_database)):
     skip = (page - 1) * page_size
     cursor = db.logs.find({}).sort("timestamp", -1).skip(skip).limit(page_size)
     return {"page": page, "logs": [l async for l in cursor]}
+
+
+@router.get("/admin/usage")
+async def usage_summary(
+    limit: int = 50,
+    conversation_id: str | None = None,
+    db=Depends(get_database),
+):
+    query = {}
+    if conversation_id:
+        query["conversation_id"] = conversation_id
+    cursor = (
+        db.usage_logs.find(query)
+        .sort("timestamp", -1)
+        .limit(min(limit, 200))
+    )
+    logs = [
+        {
+            "_id": log.get("_id"),
+            "conversation_id": log.get("conversation_id"),
+            "timestamp": log.get("timestamp"),
+            "status": log.get("status"),
+            "action": log.get("action"),
+            "user_message": log.get("user_message"),
+            "assistant_message": log.get("assistant_message"),
+            "sheet_context": log.get("sheet_context"),
+        }
+        async for log in cursor
+    ]
+    return logs
+
+
+@router.get("/admin/usage/{log_id}")
+async def usage_detail(log_id: str, db=Depends(get_database)):
+    log = await db.usage_logs.find_one({"_id": log_id})
+    if not log:
+        raise HTTPException(status_code=404, detail="Usage log not found")
+    return log
 
 
 @router.get("/admin/heartbeat")

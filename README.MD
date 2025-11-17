@@ -12,6 +12,22 @@ An intelligent assistant application that helps users interact with Google Sheet
 - **🎨 Modern UI**: Built with React 19, TypeScript, Tailwind CSS v4.1, and daisyUI
 - **✅ Honest Feedback**: Provides transparent feedback about task success or failure
 - **🔄 Conversation Management**: Track and manage multiple conversations with full history
+- **🧠 Companion Logging**: Understands natural, diary-style updates (workouts, medications, mood, etc.) and records them automatically in your sheet
+- **🛡️ Admin Insights Console**: Captures every reasoning step, plan, and execution trail so admins can audit usage in real time
+
+## 👤 Companion Mode
+
+- Detects Google Sheet links mentioned anywhere in the conversation and remembers the active sheet for future updates
+- Treats natural statements ("took my meds", "5 min workout", "feeling great except for a headache") as structured data to log
+- Dynamically creates headers/columns (Date, Category, Notes, Metrics, Units, etc.) when the sheet lacks the right structure
+- Politely asks clarifying questions whenever data, sheet selection, or measurement units are ambiguous
+- Shares only the final outcome with end-users—internal planning and execution details are hidden for a calmer experience
+
+## 🛡️ Admin Usage Tracking
+
+- Every interaction records an audit log containing the LLM's JSON response, internal plan, code, and execution output
+- A built-in Admin Console (frontend toggle) shows recent activity, per-step reasoning, sheet context, and execution traces
+- Filter logs by conversation ID to monitor how the assistant evolves a specific user's sheet over time
 
 ## 🏗️ Architecture
 
@@ -133,6 +149,73 @@ npm run dev
 ```
 
 The frontend will be available at `http://localhost:3000`
+
+## ☁️ Deploying to Cloud Run
+
+The backend API and frontend SPA can be deployed as two independent Cloud Run services.
+
+### Prerequisites
+
+- Google Cloud project with Cloud Run, Artifact Registry (or Container Registry), and Cloud Build APIs enabled
+- `gcloud` CLI authenticated (`gcloud auth login`) and configured (`gcloud config set project <PROJECT_ID>`)
+- Required environment variables and secrets available (MongoDB credentials, Google service account key, etc.)
+
+### 1. Backend API Service (FastAPI)
+
+```bash
+# From the repository root
+cd backend
+
+# Build and push the container image
+gcloud builds submit --tag gcr.io/PROJECT_ID/email-assistant-api
+
+# Deploy to Cloud Run
+gcloud run deploy email-assistant-api \
+  --image gcr.io/PROJECT_ID/email-assistant-api \
+  --region REGION \
+  --allow-unauthenticated \
+  --set-env-vars "MONGODB_URL=...",\
+                 "MONGODB_DB=...",\
+                 "GOOGLE_CLOUD_PROJECT=...",\
+                 "VERTEX_AI_LOCATION=..." \
+  --set-secrets "GOOGLE_APPLICATION_CREDENTIALS=projects/PROJECT_ID/secrets/SERVICE_ACCOUNT_JSON_KEY:latest"
+```
+
+**Notes**
+
+- Replace `PROJECT_ID` and `REGION` with your values (e.g., `us-central1`).
+- For production, store sensitive values in Secret Manager and reference them via `--set-secrets`.
+- The service listens on port `8080` by default; Cloud Run sets the `PORT` environment variable automatically.
+
+### 2. Frontend Web App (React SPA)
+
+```bash
+cd frontend
+
+# Build and push the container image, injecting the backend API URL
+gcloud builds submit \
+  --config cloudbuild.yaml \
+  --substitutions _VITE_API_BASE_URL=https://email-assistant-api-xyz.a.run.app
+
+# Deploy to Cloud Run
+gcloud run deploy email-assistant-web \
+  --image gcr.io/PROJECT_ID/email-assistant-web \
+  --region REGION \
+  --allow-unauthenticated
+```
+
+**Notes**
+
+- Replace `https://email-assistant-api-xyz.a.run.app` with the URL returned after deploying the backend service.
+- The `VITE_API_BASE_URL` substitution is embedded in the static build; rebuild and redeploy the frontend if the backend URL changes.
+- Alternatively, you can build locally: `docker build -t gcr.io/PROJECT_ID/email-assistant-web --build-arg VITE_API_BASE_URL=... .`
+
+### 3. Post-Deployment
+
+- Confirm both services are running: `gcloud run services list --region REGION`
+- (Optional) Enable Cloud Run Domain Mapping to use custom domains.
+- Configure IAM and Access Control to restrict who can invoke the backend if required.
+- Monitor logs via `gcloud logs read --project PROJECT_ID --region REGION --service email-assistant-api` (or `email-assistant-web`).
 
 ## 📁 Project Structure
 
@@ -256,7 +339,8 @@ curl -X POST "http://localhost:8000/api/v1/chat/chat_abc123" \
 | `MONGODB_DB`                     | Database name                | `helpy-database`                                |
 | `GOOGLE_CLOUD_PROJECT`           | Google Cloud project ID      | `my-project-id`                                 |
 | `VERTEX_AI_LOCATION`             | Vertex AI region             | `us-central1`                                   |
-| `GOOGLE_APPLICATION_CREDENTIALS` | Path to service account JSON | `C:\path\to\key.json`                           |
+| `GOOGLE_APPLICATION_CREDENTIALS` | Path to service account JSON | `C:\\path\\to\\key.json` |
+| `VITE_API_BASE_URL`              | Frontend API base URL (set at build time) | `https://email-assistant-api-xyz.a.run.app` |
 
 ### Setting Environment Variables
 
@@ -282,6 +366,9 @@ set "VERTEX_AI_LOCATION=us-central1"
 export GOOGLE_APPLICATION_CREDENTIALS="/path/to/key.json"
 export GOOGLE_CLOUD_PROJECT="your-project-id"
 export VERTEX_AI_LOCATION="us-central1"
+
+# Frontend build environment
+export VITE_API_BASE_URL="https://email-assistant-api-xyz.a.run.app"
 ```
 
 ## 🎨 Frontend Features
@@ -290,8 +377,8 @@ export VERTEX_AI_LOCATION="us-central1"
 - **Mobile Support**: Slide-out sidebar drawer for mobile devices
 - **Modern UI**: Beautiful gradient backgrounds, smooth animations, and intuitive interactions
 - **Real-time Updates**: Instant message updates and conversation synchronization
-- **Code Preview**: Syntax-highlighted code preview for generated Python code
-- **Error Handling**: Clear error messages and helpful feedback
+- **Execution Summaries**: Clear, honest feedback on actions taken
+- **Error Handling**: Transparent messaging when tasks fail and why
 
 ## 🔧 Development
 
