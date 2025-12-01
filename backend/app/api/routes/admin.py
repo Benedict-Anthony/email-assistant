@@ -1,6 +1,7 @@
 """Admin API routes for system management and testing."""
 
 from datetime import datetime, timezone
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -37,6 +38,47 @@ async def logs(page: int = 1, page_size: int = 50, db=Depends(get_database)):
     skip = (page - 1) * page_size
     cursor = db.logs.find({}).sort("timestamp", -1).skip(skip).limit(page_size)
     return {"page": page, "logs": [l async for l in cursor]}
+
+
+@router.get("/admin/errors")
+async def admin_errors(
+    page: int = 1,
+    page_size: int = 50,
+    error_type: Optional[str] = None,
+    db=Depends(get_database),
+):
+    """Get admin error logs, particularly Google Sheets access errors"""
+    skip = (page - 1) * page_size
+    query = {}
+    if error_type:
+        query["error_type"] = error_type
+    
+    # Try admin_errors collection first, fallback to usage_logs with error status
+    try:
+        cursor = db.admin_errors.find(query).sort("timestamp", -1).skip(skip).limit(page_size)
+        errors = [e async for e in cursor]
+        if errors:
+            return {
+                "page": page,
+                "page_size": page_size,
+                "total": await db.admin_errors.count_documents(query),
+                "errors": errors,
+            }
+    except Exception:
+        pass
+    
+    # Fallback: check usage_logs for errors
+    query["status"] = "error"
+    query["action"] = "admin_error"
+    cursor = db.usage_logs.find(query).sort("timestamp", -1).skip(skip).limit(page_size)
+    errors = [e async for e in cursor]
+    
+    return {
+        "page": page,
+        "page_size": page_size,
+        "total": await db.usage_logs.count_documents(query),
+        "errors": errors,
+    }
 
 
 @router.get("/admin/usage")

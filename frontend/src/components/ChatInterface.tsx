@@ -3,6 +3,10 @@ import {
   sendMessage,
   getConversationHistory,
   type Message,
+  getOAuth2Status,
+  initiateOAuth2,
+  revokeOAuth2,
+  type OAuth2Status,
 } from "../services/api";
 import MessageBubble from "./MessageBubble";
 import {
@@ -13,6 +17,8 @@ import {
   FileSpreadsheet,
   ExternalLink,
   Trash2,
+  Link2,
+  Unlink,
 } from "lucide-react";
 import { deleteConversation } from "../services/api";
 
@@ -37,11 +43,58 @@ export default function ChatInterface({
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(true);
+  const [oauth2Status, setOAuth2Status] = useState<OAuth2Status | null>(null);
+  const [loadingOAuth2, setLoadingOAuth2] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     loadHistory();
+    loadOAuth2Status();
   }, [conversationId]);
+
+  const loadOAuth2Status = async () => {
+    try {
+      const status = await getOAuth2Status(conversationId);
+      setOAuth2Status(status);
+    } catch (error) {
+      console.error("Failed to load OAuth2 status:", error);
+      setOAuth2Status({ connected: false });
+    }
+  };
+
+  const handleConnectOAuth2 = async () => {
+    try {
+      setLoadingOAuth2(true);
+      await initiateOAuth2(conversationId);
+    } catch (error) {
+      console.error("Failed to initiate OAuth2:", error);
+      alert("Failed to connect Google account. Please try again.");
+    } finally {
+      setLoadingOAuth2(false);
+    }
+  };
+
+  const handleDisconnectOAuth2 = async () => {
+    if (
+      !confirm(
+        "Are you sure you want to disconnect your Google account? You'll need to reconnect to access your sheets."
+      )
+    ) {
+      return;
+    }
+
+    try {
+      setLoadingOAuth2(true);
+      await revokeOAuth2(conversationId);
+      await loadOAuth2Status();
+      alert("Google account disconnected successfully.");
+    } catch (error) {
+      console.error("Failed to revoke OAuth2:", error);
+      alert("Failed to disconnect Google account. Please try again.");
+    } finally {
+      setLoadingOAuth2(false);
+    }
+  };
 
   useEffect(() => {
     scrollToBottom();
@@ -144,7 +197,41 @@ export default function ChatInterface({
             </p>
           </div>
         </div>
-        <div className="mt-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div className="mt-3 flex flex-col gap-2">
+          {/* OAuth2 Connection Status */}
+          <div className="flex items-center gap-2">
+            {oauth2Status?.connected ? (
+              <div className="inline-flex items-center gap-2 text-xs sm:text-sm text-green-700 bg-green-50 border border-green-200 rounded-lg px-3 py-1.5">
+                <Link2 className="w-3.5 h-3.5" />
+                <span>
+                  Connected: {oauth2Status.user_email || "Google Account"}
+                </span>
+                <button
+                  onClick={handleDisconnectOAuth2}
+                  disabled={loadingOAuth2}
+                  className="ml-2 text-red-600 hover:text-red-800 transition-colors"
+                  title="Disconnect Google account"
+                >
+                  <Unlink className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={handleConnectOAuth2}
+                disabled={loadingOAuth2}
+                className="inline-flex items-center gap-2 text-xs sm:text-sm text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-3 py-1.5 hover:bg-blue-100 transition-colors disabled:opacity-50"
+              >
+                {loadingOAuth2 ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Link2 className="w-3.5 h-3.5" />
+                )}
+                <span>Connect Google Account</span>
+              </button>
+            )}
+          </div>
+
+          {/* Active Sheet Status */}
           {activeSheet?.title ? (
             <a
               href={activeSheet.url}

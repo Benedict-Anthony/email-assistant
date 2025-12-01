@@ -1,8 +1,6 @@
-const DEFAULT_API_HOST = "http://localhost:8000";
-const API_HOST = (
-  import.meta.env.VITE_API_BASE_URL || DEFAULT_API_HOST
-).replace(/\/$/, "");
-const API_BASE_URL = `${API_HOST}/api/v1`;
+import { FULL_API_URL } from "../config";
+
+const API_BASE_URL = FULL_API_URL;
 
 export interface ChatMessage {
   message: string;
@@ -30,6 +28,13 @@ export interface Conversation {
     title?: string;
     url?: string;
   } | null;
+}
+
+export interface OAuth2Status {
+  connected: boolean;
+  user_email?: string;
+  user_name?: string;
+  connected_at?: string;
 }
 
 export interface Message {
@@ -196,5 +201,50 @@ export async function deleteConversation(
     throw new Error("Failed to delete conversation");
   }
 
+  return response.json();
+}
+
+// OAuth2 functions
+export async function initiateOAuth2(
+  conversationId?: string
+): Promise<void> {
+  const params = new URLSearchParams();
+  if (conversationId) {
+    params.append("conversation_id", conversationId);
+  }
+  const url = `${API_BASE_URL}/oauth2/authorize?${params.toString()}`;
+  // Redirect to OAuth2 authorization URL
+  window.location.href = url;
+}
+
+export async function getOAuth2Status(
+  conversationId?: string
+): Promise<OAuth2Status> {
+  const params = new URLSearchParams();
+  if (conversationId) {
+    params.append("conversation_id", conversationId);
+  }
+  const url = `${API_BASE_URL}/oauth2/status?${params.toString()}`;
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error("Failed to get OAuth2 status");
+  }
+  return response.json();
+}
+
+export async function revokeOAuth2(
+  conversationId?: string
+): Promise<{ success: boolean; message: string }> {
+  const params = new URLSearchParams();
+  if (conversationId) {
+    params.append("conversation_id", conversationId);
+  }
+  const url = `${API_BASE_URL}/oauth2/revoke?${params.toString()}`;
+  const response = await fetch(url, {
+    method: "POST",
+  });
+  if (!response.ok) {
+    throw new Error("Failed to revoke OAuth2 connection");
+  }
   return response.json();
 }

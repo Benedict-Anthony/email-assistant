@@ -9,6 +9,7 @@ from app.api.routes import ai
 from app.api.routes import chat
 from app.api.routes import conversations
 from app.api.routes import messages
+from app.api.routes import oauth2
 
 
 app = FastAPI(
@@ -30,6 +31,7 @@ app.include_router(actions.router, prefix="/api/v1", tags=["actions"])
 app.include_router(admin.router, prefix="/api/v1", tags=["admin"])
 app.include_router(ai.router, prefix="/api/v1", tags=["ai"])
 app.include_router(chat.router, prefix="/api/v1", tags=["chat"])
+app.include_router(oauth2.router, prefix="/api/v1", tags=["oauth2"])
 
 
 @app.get("/")

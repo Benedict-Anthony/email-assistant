@@ -13,3 +13,9 @@ Pipfile.lock
 .git
 .gitignore
 .idea
+# For Cloud Run builds: exclude .env and service account file
+# These are handled via --set-env-vars and --set-secrets in Cloud Run
+# Uncomment the following lines when building for Cloud Run deployment:
+# .env
+# service-account.json
+# *.json

@@ -119,7 +119,12 @@ class CodeExecutor:
         return preview
 
     async def execute_code(
-        self, code: str, sheet_data: Optional[dict] = None, safe_mode: bool = True
+        self,
+        code: str,
+        sheet_data: Optional[dict] = None,
+        safe_mode: bool = True,
+        user_email: Optional[str] = None,
+        db=None,
     ) -> Dict[str, Any]:
         """
         Execute LLM-generated code safely.
@@ -268,11 +273,74 @@ class CodeExecutor:
                     
                     # Provide a helper function to get authenticated service with write permissions
                     # This is ALWAYS available when sheet_data is provided
-                    def get_sheets_service():
+                    # It will use OAuth2 if available, otherwise fall back to service account
+                    async def get_sheets_service_async():
                         """Get authenticated Google Sheets service with write permissions"""
+                        # Try OAuth2 first if user_email is provided
+                        if user_email and db is not None:
+                            try:
+                                from app.services.oauth2_service import OAuth2Service
+                                from google.oauth2.credentials import Credentials
+                                from google.auth.transport.requests import Request
+                                from datetime import datetime, timezone
+
+                                # Get OAuth2 tokens from database
+                                token_doc = await db.oauth_tokens.find_one({"user_email": user_email})
+                                if token_doc:
+                                    oauth2_service = OAuth2Service()
+                                    creds = oauth2_service.get_credentials_from_dict(token_doc)
+
+                                    # Check if token is expired and refresh if needed
+                                    if creds.expired and creds.refresh_token:
+                                        try:
+                                            creds.refresh(Request())
+                                            # Update token in database
+                                            await db.oauth_tokens.update_one(
+                                                {"user_email": user_email},
+                                                {
+                                                    "$set": {
+                                                        "access_token": creds.token,
+                                                        "expiry": creds.expiry.isoformat() if creds.expiry else None,
+                                                        "updated_at": datetime.now(timezone.utc).isoformat(),
+                                                    }
+                                                },
+                                            )
+                                        except Exception:
+                                            # Refresh failed, fall back to service account
+                                            creds = None
+
+                                    if creds and not creds.expired:
+                                        return build("sheets", "v4", credentials=creds, cache_discovery=False)
+                            except Exception:
+                                # OAuth2 failed, fall back to service account
+                                pass
+
+                        # Fall back to service account
                         creds_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
                         if not creds_path:
-                            raise ValueError("GOOGLE_APPLICATION_CREDENTIALS not set")
+                            raise ValueError("GOOGLE_APPLICATION_CREDENTIALS not set and no OAuth2 tokens available")
+                        
+                        # Use write scope for editing sheets
+                        creds = service_account.Credentials.from_service_account_file(
+                            creds_path,
+                            scopes=["https://www.googleapis.com/auth/spreadsheets"],
+                        )
+                        return build("sheets", "v4", credentials=creds, cache_discovery=False)
+
+                    # Create get_sheets_service function
+                    # OAuth2 credentials are pre-loaded and passed via exec_globals if available
+                    def get_sheets_service():
+                        """Get authenticated Google Sheets service with write permissions"""
+                        # Check if OAuth2 credentials are available in the execution context
+                        if "oauth2_credentials" in exec_globals:
+                            creds = exec_globals["oauth2_credentials"]
+                            if creds and not creds.expired:
+                                return build("sheets", "v4", credentials=creds, cache_discovery=False)
+
+                        # Fall back to service account
+                        creds_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+                        if not creds_path:
+                            raise ValueError("GOOGLE_APPLICATION_CREDENTIALS not set and no OAuth2 tokens available")
                         
                         # Use write scope for editing sheets
                         creds = service_account.Credentials.from_service_account_file(
@@ -289,10 +357,66 @@ class CodeExecutor:
                     }
 
             # If sheet_data provided, inject as variable
-            if sheet_data:
+            # ALWAYS inject sheet_data if it's provided, even if None (so code can check for it)
+            if sheet_data is not None:
                 exec_globals["sheet_data"] = sheet_data
                 # Also provide spreadsheet_id as a convenience variable
-                exec_globals["SPREADSHEET_ID"] = sheet_data.get("sheet_id", "")
+                exec_globals["SPREADSHEET_ID"] = sheet_data.get("sheet_id", "") if sheet_data else ""
+            else:
+                # Even if sheet_data is None, provide it so code can check for it
+                # This prevents "name 'sheet_data' is not defined" errors
+                exec_globals["sheet_data"] = None
+                exec_globals["SPREADSHEET_ID"] = ""
+                
+                # Try to load OAuth2 credentials if user_email is provided
+                if user_email and db is not None:
+                    try:
+                        import asyncio
+                        from app.services.oauth2_service import OAuth2Service
+                        from google.oauth2.credentials import Credentials
+                        from google.auth.transport.requests import Request
+                        from datetime import datetime, timezone
+
+                        # Get OAuth2 tokens from database
+                        try:
+                            loop = asyncio.get_event_loop()
+                        except RuntimeError:
+                            loop = asyncio.new_event_loop()
+                            asyncio.set_event_loop(loop)
+
+                        token_doc = loop.run_until_complete(
+                            db.oauth_tokens.find_one({"user_email": user_email})
+                        )
+                        if token_doc:
+                            oauth2_service = OAuth2Service()
+                            oauth2_creds = oauth2_service.get_credentials_from_dict(token_doc)
+
+                            # Check if token is expired and refresh if needed
+                            if oauth2_creds.expired and oauth2_creds.refresh_token:
+                                try:
+                                    oauth2_creds.refresh(Request())
+                                    # Update token in database
+                                    loop.run_until_complete(
+                                        db.oauth_tokens.update_one(
+                                            {"user_email": user_email},
+                                            {
+                                                "$set": {
+                                                    "access_token": oauth2_creds.token,
+                                                    "expiry": oauth2_creds.expiry.isoformat() if oauth2_creds.expiry else None,
+                                                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                                                }
+                                            },
+                                        )
+                                    )
+                                except Exception:
+                                    # Refresh failed, don't use OAuth2
+                                    oauth2_creds = None
+
+                            if oauth2_creds and not oauth2_creds.expired:
+                                exec_globals["oauth2_credentials"] = oauth2_creds
+                    except Exception:
+                        # OAuth2 failed, will fall back to service account
+                        pass
                 
                 # Ensure get_sheets_service is available even if google wasn't in the code
                 if "get_sheets_service" not in exec_globals:
@@ -300,19 +424,8 @@ class CodeExecutor:
                         from google.oauth2 import service_account
                         from googleapiclient.discovery import build
                         
-                        def get_sheets_service():
-                            """Get authenticated Google Sheets service with write permissions"""
-                            creds_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
-                            if not creds_path:
-                                raise ValueError("GOOGLE_APPLICATION_CREDENTIALS not set")
-                            
-                            creds = service_account.Credentials.from_service_account_file(
-                                creds_path,
-                                scopes=["https://www.googleapis.com/auth/spreadsheets"],
-                            )
-                            return build("sheets", "v4", credentials=creds, cache_discovery=False)
-                        
-                        exec_globals["get_sheets_service"] = get_sheets_service
+                        # Use the same get_sheets_service function defined above
+                        # (It's already in exec_globals from the previous block)
                         exec_globals["service_account"] = service_account
                         exec_globals["build"] = build
                     except ImportError:

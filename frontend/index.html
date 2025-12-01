@@ -5,6 +5,17 @@
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Email Assistant - Google Sheets Helper</title>
+    <!-- Runtime configuration (injected at container startup) -->
+    <!-- Load synchronously before React app initializes -->
+    <script>
+      // Fallback if config.js doesn't load
+      window.__APP_CONFIG__ = window.__APP_CONFIG__ || {};
+    </script>
+    <script src="/config.js"></script>
+    <script>
+      // Debug: Log config after loading
+      console.log('Config.js loaded:', window.__APP_CONFIG__);
+    </script>
   </head>
   <body>
     <div id="root"></div>

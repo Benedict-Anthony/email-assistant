@@ -3,16 +3,12 @@ import { useParams, useNavigate, Routes, Route } from "react-router-dom";
 import ChatInterface from "./components/ChatInterface";
 import AdminPanel from "./components/AdminPanel";
 import ConversationList from "./components/ConversationList";
-import { getConversations, startConversation } from "./services/api";
+import OAuth2Callback from "./components/OAuth2Callback";
+import { getConversations, startConversation, type Conversation } from "./services/api";
 import { MessageSquare, Plus, Sparkles, Menu, X, Shield } from "lucide-react";
 
-export interface Conversation {
-  conversation_id: string;
-  created_at: string;
-  updated_at: string;
-  message_count: number;
-  title?: string;
-}
+// Re-export Conversation type for components that import from App
+export type { Conversation };
 
 function App() {
   const { conversationId } = useParams<{ conversationId?: string }>();
@@ -216,6 +212,10 @@ function App() {
                       />
                     ) : null
                   }
+                />
+                <Route
+                  path="/oauth2/callback"
+                  element={<OAuth2Callback />}
                 />
                 <Route
                   path="/"

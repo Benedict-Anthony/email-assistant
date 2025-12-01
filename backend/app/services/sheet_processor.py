@@ -3,6 +3,7 @@
 import io
 import json
 import os
+from datetime import timezone
 from typing import Any, Dict, Optional
 
 # Lazy imports to avoid startup errors if libraries not installed
@@ -69,36 +70,179 @@ class SheetProcessor:
         except Exception as e:
             raise RuntimeError(f"Failed to load Excel file: {str(e)}")
 
-    async def load_google_sheets(self, sheet_identifier: str) -> Dict[str, Any]:
+    async def _get_oauth_credentials(
+        self, user_email: Optional[str], db=None
+    ) -> Optional[Any]:
+        """
+        Get OAuth2 credentials for a user email.
+
+        Args:
+            user_email: User email to get credentials for
+            db: Database connection for token lookup
+
+        Returns:
+            Google Credentials object if available, None otherwise
+        """
+        if not user_email or db is None:
+            return None
+
+        try:
+            from app.services.oauth2_service import OAuth2Service
+            from google.oauth2.credentials import Credentials
+            from google.auth.transport.requests import Request
+            from datetime import datetime, timezone
+
+            # Get OAuth2 tokens from database
+            token_doc = await db.oauth_tokens.find_one({"user_email": user_email})
+            if not token_doc:
+                return None
+
+            oauth2_service = OAuth2Service()
+            creds = oauth2_service.get_credentials_from_dict(token_doc)
+
+            # Check if token is expired and refresh if needed
+            if creds.expired and creds.refresh_token:
+                try:
+                    creds.refresh(Request())
+                    # Update token in database
+                    await db.oauth_tokens.update_one(
+                        {"user_email": user_email},
+                        {
+                            "$set": {
+                                "access_token": creds.token,
+                                "expiry": (
+                                    creds.expiry.isoformat() if creds.expiry else None
+                                ),
+                                "updated_at": datetime.now(timezone.utc).isoformat(),
+                            }
+                        },
+                    )
+                except Exception:
+                    # Refresh failed
+                    return None
+
+            if creds and not creds.expired:
+                return creds
+        except Exception:
+            # OAuth2 failed
+            pass
+
+        return None
+
+    async def load_google_sheets(
+        self, sheet_identifier: str, user_email: Optional[str] = None, db=None
+    ) -> Dict[str, Any]:
         """
         Load Google Sheets by URL or ID.
         sheet_identifier can be:
         - Sheet ID from URL: https://docs.google.com/spreadsheets/d/{SHEET_ID}/...
         - Full URL
+
+        Args:
+            sheet_identifier: Google Sheet URL or ID
+            user_email: Optional user email for OAuth2 authentication
+            db: Optional database connection for OAuth2 token lookup
+
+        Note:
+            With OAuth2 tokens, the app automatically has access to ALL Google Sheets
+            owned by or shared with the user, including new sheets created in the future.
+            This is because the scopes include:
+            - https://www.googleapis.com/auth/spreadsheets (full access to all sheets)
+            - https://www.googleapis.com/auth/drive (full access to Google Drive)
         """
-        if build is None or service_account is None:
+        if build is None:
             raise RuntimeError(
                 "Google API client required. Install with: pip install google-api-python-client google-auth"
             )
-
-        if not self.google_credentials_path:
-            raise RuntimeError("GOOGLE_APPLICATION_CREDENTIALS not set")
 
         try:
             # Extract sheet ID from URL if needed
             sheet_id = self._extract_sheet_id(sheet_identifier)
 
-            # Authenticate
-            creds = service_account.Credentials.from_service_account_file(
-                self.google_credentials_path,
-                scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"],
-            )
+            # Try OAuth2 first if user_email is provided
+            creds = None
+            use_oauth2 = False
+
+            if user_email and db is not None:
+                # Get OAuth2 credentials with automatic refresh
+                # This ensures we can access ALL sheets owned by or shared with the user
+                creds = await self._get_oauth_credentials(
+                    user_email, db, auto_refresh=True
+                )
+                if creds:
+                    use_oauth2 = True
+                try:
+                    from app.services.oauth2_service import OAuth2Service
+                    from google.oauth2.credentials import Credentials
+                    from google.auth.transport.requests import Request
+                    from datetime import datetime
+
+                    # Get OAuth2 tokens from database
+                    token_doc = await db.oauth_tokens.find_one(
+                        {"user_email": user_email}
+                    )
+                    if token_doc:
+                        oauth2_service = OAuth2Service()
+                        creds = oauth2_service.get_credentials_from_dict(token_doc)
+
+                        # Check if token is expired and refresh if needed
+                        if creds.expired and creds.refresh_token:
+                            try:
+                                creds.refresh(Request())
+                                # Update token in database
+                                await db.oauth_tokens.update_one(
+                                    {"user_email": user_email},
+                                    {
+                                        "$set": {
+                                            "access_token": creds.token,
+                                            "expiry": (
+                                                creds.expiry.isoformat()
+                                                if creds.expiry
+                                                else None
+                                            ),
+                                            "updated_at": datetime.now(
+                                                timezone.utc
+                                            ).isoformat(),
+                                        }
+                                    },
+                                )
+                            except Exception:
+                                # Refresh failed, fall back to service account
+                                creds = None
+
+                        if creds and not creds.expired:
+                            use_oauth2 = True
+                except Exception:
+                    # OAuth2 failed, fall back to service account
+                    creds = None
+                    use_oauth2 = False
+
+            # Fall back to service account if OAuth2 not available
+            if not use_oauth2:
+                if service_account is None:
+                    raise RuntimeError(
+                        "Google API client required. Install with: pip install google-api-python-client google-auth"
+                    )
+
+                if not self.google_credentials_path:
+                    raise RuntimeError(
+                        "GOOGLE_APPLICATION_CREDENTIALS not set and no OAuth2 tokens available. "
+                        "Please connect your Google account via OAuth2 or set up service account credentials."
+                    )
+
+                # Authenticate with service account
+                creds = service_account.Credentials.from_service_account_file(
+                    self.google_credentials_path,
+                    scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"],
+                )
 
             # Build service with retry configuration
             service = build("sheets", "v4", credentials=creds, cache_discovery=False)
 
-            # Get service account email for better error messages
-            service_account_email = self._get_service_account_email()
+            # Get service account email for better error messages (only if using service account)
+            service_account_email = None
+            if not use_oauth2:
+                service_account_email = self._get_service_account_email()
 
             # Get spreadsheet metadata
             try:
@@ -215,6 +359,211 @@ class SheetProcessor:
                     f"Try checking your network connection or accessing the sheet manually."
                 )
             raise RuntimeError(f"Failed to load Google Sheet: {error_msg}")
+
+    async def check_sheet_access(
+        self, sheet_identifier: str, user_email: Optional[str] = None, db=None
+    ) -> Dict[str, Any]:
+        """
+        Check if we have access to a Google Sheet without loading full data.
+        Returns access status, error details, and instructions.
+
+        Returns:
+            {
+                "has_access": bool,
+                "error_type": Optional[str],  # "permission_denied", "not_found", "oauth_required", etc.
+                "error_message": Optional[str],
+                "service_account_email": Optional[str],
+                "instructions": Optional[str],
+                "sheet_id": str
+            }
+        """
+        if build is None:
+            return {
+                "has_access": False,
+                "error_type": "api_not_available",
+                "error_message": "Google API client not available",
+                "service_account_email": None,
+                "instructions": None,
+                "sheet_id": None,
+            }
+
+        try:
+            sheet_id = self._extract_sheet_id(sheet_identifier)
+
+            # Try OAuth2 first if user_email is provided
+            creds = None
+            use_oauth2 = False
+
+            if user_email and db is not None:
+                try:
+                    from app.services.oauth2_service import OAuth2Service
+                    from google.oauth2.credentials import Credentials
+                    from google.auth.transport.requests import Request
+                    from datetime import datetime
+
+                    token_doc = await db.oauth_tokens.find_one(
+                        {"user_email": user_email}
+                    )
+                    if token_doc:
+                        oauth2_service = OAuth2Service()
+                        creds = oauth2_service.get_credentials_from_dict(token_doc)
+
+                        if creds.expired and creds.refresh_token:
+                            try:
+                                creds.refresh(Request())
+                                await db.oauth_tokens.update_one(
+                                    {"user_email": user_email},
+                                    {
+                                        "$set": {
+                                            "access_token": creds.token,
+                                            "expiry": (
+                                                creds.expiry.isoformat()
+                                                if creds.expiry
+                                                else None
+                                            ),
+                                            "updated_at": datetime.now(
+                                                timezone.utc
+                                            ).isoformat(),
+                                        }
+                                    },
+                                )
+                            except Exception:
+                                creds = None
+
+                        if creds and not creds.expired:
+                            use_oauth2 = True
+                except Exception:
+                    creds = None
+                    use_oauth2 = False
+
+            # Fall back to service account if OAuth2 not available
+            if not use_oauth2:
+                if service_account is None:
+                    return {
+                        "has_access": False,
+                        "error_type": "api_not_available",
+                        "error_message": "Google API client not available",
+                        "service_account_email": None,
+                        "instructions": "Please install google-api-python-client and google-auth",
+                        "sheet_id": sheet_id,
+                    }
+
+                if not self.google_credentials_path:
+                    return {
+                        "has_access": False,
+                        "error_type": "oauth_required",
+                        "error_message": "No service account credentials and no OAuth2 tokens",
+                        "service_account_email": None,
+                        "instructions": "Please connect your Google account via OAuth2",
+                        "sheet_id": sheet_id,
+                    }
+
+                creds = service_account.Credentials.from_service_account_file(
+                    self.google_credentials_path,
+                    scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"],
+                )
+
+            # Build service
+            service = build("sheets", "v4", credentials=creds, cache_discovery=False)
+            
+            # Always try to get service account email (useful for instructions even if using OAuth2)
+            service_account_email = self._get_service_account_email()
+            
+            # If OAuth2 is being used and we have a service account email, we can provide it as an alternative
+            # This helps users who might prefer to share with service account instead of connecting OAuth2
+
+            # Try to access the sheet (minimal request)
+            try:
+                spreadsheet = (
+                    service.spreadsheets().get(spreadsheetId=sheet_id).execute()
+                )
+                return {
+                    "has_access": True,
+                    "error_type": None,
+                    "error_message": None,
+                    "service_account_email": service_account_email,
+                    "instructions": None,
+                    "sheet_id": sheet_id,
+                    "sheet_title": spreadsheet.get("properties", {}).get("title", ""),
+                }
+            except HttpError as e:
+                error_type = None
+                instructions = None
+
+                if e.resp.status == 404:
+                    error_type = "not_found"
+                    instructions = (
+                        f"The Google Sheet with ID '{sheet_id}' was not found. "
+                        "Please check that the URL is correct and the sheet exists."
+                    )
+                elif e.resp.status == 403:
+                    error_type = "permission_denied"
+                    if use_oauth2:
+                        if service_account_email:
+                            instructions = (
+                                "You need to grant access to this Google Sheet. "
+                                f"You can either:\n"
+                                "1. Share the sheet with your Google account (if connected via OAuth2), OR\n"
+                                f"2. Share the sheet with the service account email: {service_account_email}\n\n"
+                                f"To share with the service account:\n"
+                                "1. Open your Google Sheet\n"
+                                "2. Click the 'Share' button (top right)\n"
+                                f"3. Add '{service_account_email}' as a viewer or editor\n"
+                                "4. Click 'Send'\n"
+                                "5. Once shared, let me know and I'll try accessing it again!"
+                            )
+                        else:
+                            instructions = (
+                                "You need to grant access to this Google Sheet. "
+                                "Please share the sheet with your Google account or ensure your OAuth2 permissions include access to this sheet."
+                            )
+                    else:
+                        if service_account_email:
+                            instructions = (
+                                f"Please share the Google Sheet with this email address: {service_account_email}\n\n"
+                                "Steps to grant access:\n"
+                                "1. Open your Google Sheet\n"
+                                "2. Click the 'Share' button (top right)\n"
+                                f"3. Add '{service_account_email}' as a viewer or editor\n"
+                                "4. Click 'Send'\n"
+                                "5. Once shared, let me know and I'll try accessing it again!"
+                            )
+                        else:
+                            instructions = (
+                                "Access to the Google Sheet is required. "
+                                "Please share the sheet or check your sharing settings."
+                            )
+                else:
+                    error_type = "api_error"
+                    instructions = f"Google Sheets API error ({e.resp.status}). Please try again later."
+
+                return {
+                    "has_access": False,
+                    "error_type": error_type,
+                    "error_message": str(e),
+                    "service_account_email": service_account_email,
+                    "instructions": instructions,
+                    "sheet_id": sheet_id,
+                }
+            except Exception as e:
+                return {
+                    "has_access": False,
+                    "error_type": "unknown_error",
+                    "error_message": str(e),
+                    "service_account_email": service_account_email,
+                    "instructions": "An unexpected error occurred. Please try again.",
+                    "sheet_id": sheet_id,
+                }
+
+        except Exception as e:
+            return {
+                "has_access": False,
+                "error_type": "unknown_error",
+                "error_message": str(e),
+                "service_account_email": None,
+                "instructions": "An error occurred while checking access.",
+                "sheet_id": None,
+            }
 
     @staticmethod
     def _extract_sheet_id(identifier: str) -> str:
